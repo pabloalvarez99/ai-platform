@@ -16,7 +16,11 @@ def client_for(**overrides: object) -> TestClient:
 
 
 def test_unconfigured_upstream_is_typed_503() -> None:
-    response = client_for().post("/v1/rag/query", json={"question": "offline?"})
+    response = client_for().post(
+        "/v1/rag/query",
+        headers={"X-API-Key": "dev-local"},
+        json={"question": "offline?"},
+    )
 
     assert response.status_code == 503
     assert response.json()["error_type"] == "upstream_unconfigured"
@@ -32,7 +36,7 @@ def test_rag_prefix_rewrites_path_and_propagates_request_id() -> None:
 
     response = client_for(production_rag_url="http://rag.local").post(
         "/v1/rag/query?top_k=3",
-        headers={"X-Request-ID": "req-from-client", "X-API-Key": "edge-only"},
+        headers={"X-Request-ID": "req-from-client", "X-API-Key": "dev-local"},
         json={"question": "How?"},
     )
 
@@ -50,7 +54,9 @@ def test_rag_prefix_rewrites_path_and_propagates_request_id() -> None:
 def test_down_upstream_is_typed_502() -> None:
     respx.get("http://research.local/v1/research").mock(side_effect=httpx.ConnectError("offline"))
 
-    response = client_for(agentic_rag_url="http://research.local").get("/v1/research")
+    response = client_for(agentic_rag_url="http://research.local").get(
+        "/v1/research", headers={"X-API-Key": "dev-local"}
+    )
 
     assert response.status_code == 502
     assert response.json()["error_type"] == "upstream_down"
@@ -58,7 +64,7 @@ def test_down_upstream_is_typed_502() -> None:
 
 
 def test_unknown_prefix_is_typed_404() -> None:
-    response = client_for().get("/v1/unknown/path")
+    response = client_for().get("/v1/unknown/path", headers={"X-API-Key": "dev-local"})
 
     assert response.status_code == 404
     assert response.json()["error_type"] == "route_not_found"

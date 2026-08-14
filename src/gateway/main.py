@@ -4,9 +4,11 @@ from collections.abc import Awaitable, Callable
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from starlette.responses import Response
 
 from gateway import __version__
+from gateway.errors import GatewayError
 from gateway.proxy import router as proxy_router
 from gateway.settings import Settings, get_settings
 
@@ -20,6 +22,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Free-path operations edge for the five-project AI portfolio.",
     )
     application.state.settings = settings or get_settings()
+
+    @application.exception_handler(GatewayError)
+    async def handle_gateway_error(request: Request, exc: GatewayError) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", None)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": exc.error,
+                "error_type": exc.error_type,
+                "request_id": request_id,
+            },
+            headers=exc.headers,
+        )
 
     @application.middleware("http")
     async def attach_request_id(

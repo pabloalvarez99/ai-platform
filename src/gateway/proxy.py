@@ -4,9 +4,10 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
+from gateway.auth import require_api_key
 from gateway.settings import Settings
 
 ServiceName = Literal["rag", "research", "tasks", "code"]
@@ -29,7 +30,7 @@ ROUTES: Final[dict[str, UpstreamRoute]] = {
 FORWARDED_REQUEST_HEADERS: Final[tuple[str, ...]] = ("accept", "content-type")
 FORWARDED_RESPONSE_HEADERS: Final[tuple[str, ...]] = ("content-type",)
 
-router = APIRouter(tags=["gateway"])
+router = APIRouter(tags=["gateway"], dependencies=[Depends(require_api_key)])
 
 
 def error_response(
