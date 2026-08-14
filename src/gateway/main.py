@@ -10,10 +10,13 @@ from starlette.responses import Response
 from gateway import __version__
 from gateway.errors import GatewayError
 from gateway.proxy import router as proxy_router
+from gateway.ratelimit import FixedWindowRateLimiter
 from gateway.settings import Settings, get_settings
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, clock: Callable[[], float] | None = None
+) -> FastAPI:
     """Build the gateway application."""
 
     application = FastAPI(
@@ -22,6 +25,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Free-path operations edge for the five-project AI portfolio.",
     )
     application.state.settings = settings or get_settings()
+    rate_spec = application.state.settings.gateway_rate_limit
+    application.state.rate_limiter = (
+        FixedWindowRateLimiter.from_spec(rate_spec)
+        if clock is None
+        else FixedWindowRateLimiter.from_spec(rate_spec, clock=clock)
+    )
 
     @application.exception_handler(GatewayError)
     async def handle_gateway_error(request: Request, exc: GatewayError) -> JSONResponse:

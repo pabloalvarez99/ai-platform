@@ -7,7 +7,7 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
-from gateway.auth import require_api_key
+from gateway.ratelimit import enforce_rate_limit
 from gateway.settings import Settings
 
 ServiceName = Literal["rag", "research", "tasks", "code"]
@@ -30,7 +30,7 @@ ROUTES: Final[dict[str, UpstreamRoute]] = {
 FORWARDED_REQUEST_HEADERS: Final[tuple[str, ...]] = ("accept", "content-type")
 FORWARDED_RESPONSE_HEADERS: Final[tuple[str, ...]] = ("content-type",)
 
-router = APIRouter(tags=["gateway"], dependencies=[Depends(require_api_key)])
+router = APIRouter(tags=["gateway"], dependencies=[Depends(enforce_rate_limit)])
 
 
 def error_response(
