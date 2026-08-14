@@ -1,0 +1,11 @@
+{
+  "answer": "[1] `foo` is a function in `src/foo.js` at lines 6-8.",
+  "citations": [
+    {
+      "path": "src/foo.js",
+      "start_line": 6,
+      "end_line": 8,
+      "snippet": "export function foo(x) { return x * 2; }"
+    }
+  ]
+}

@@ -89,6 +89,9 @@ def test_console_presents_unconfigured_as_a_state_not_a_failure() -> None:
     # The summary names the count and says outright that nothing is failing.
     assert "<strong>4 of 4</strong>" in response.text
     assert "nothing here is failing" in response.text
+    # Never claim this deployment hosts the four portfolio systems.
+    assert "does not host the four portfolio systems" in response.text
+    assert "four systems hosted" not in response.text.lower()
     # Each unconfigured row names the variable that would opt it in.
     for variable in ("PRODUCTION_RAG_URL", "AGENTIC_RAG_URL", "MAO_URL", "REPOMIND_URL"):
         assert variable in response.text

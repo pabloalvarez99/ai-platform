@@ -9,6 +9,7 @@ committed "just for convenience" is how a demo quietly starts claiming it runs f
 
 from functools import lru_cache
 from typing import Final
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,7 +20,7 @@ UPSTREAM_FIELDS: Final[tuple[str, ...]] = (
     "mao_url",
     "repomind_url",
 )
-_ALLOWED_SCHEMES: Final[tuple[str, ...]] = ("http://", "https://")
+_ALLOWED_SCHEMES: Final[frozenset[str]] = frozenset({"http", "https"})
 
 
 class Settings(BaseSettings):
@@ -46,15 +47,17 @@ class Settings(BaseSettings):
 
         A typo like ``127.0.0.1:8000`` would otherwise pass configuration and only surface as a
         confusing 502 per request. Empty stays empty: that is ``unconfigured``, not an error.
+        A scheme with no hostname (``http://``, ``http://:8000``) is also rejected.
         """
 
         candidate = value.strip()
         if not candidate:
             return ""
-        if not candidate.lower().startswith(_ALLOWED_SCHEMES):
+        parsed = urlsplit(candidate)
+        if parsed.scheme.lower() not in _ALLOWED_SCHEMES or not parsed.hostname:
             raise ValueError(
                 "Upstream URLs must be absolute and start with http:// or https://, "
-                "or be empty to leave the service unconfigured."
+                "include a hostname, or be empty to leave the service unconfigured."
             )
         return candidate.rstrip("/")
 

@@ -73,7 +73,9 @@ ERROR_CATALOG: Final[dict[int, ErrorContract]] = {
     429: ErrorContract(
         description=(
             "The key exhausted its window. Retry-After carries the seconds to wait. "
-            "The window is counted in the memory of the serving process only."
+            "How far the window reaches depends on the configured limiter backend; "
+            "read `rate_limiter.scope` on `/metrics` (`process` for in-memory, "
+            "`deployment` when Redis is configured)."
         ),
         error_type="rate_limited",
         example_error="The API key exceeded its configured request rate.",

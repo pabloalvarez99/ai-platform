@@ -1,0 +1,6 @@
+{
+  "status": "refused",
+  "report": "Question: zzzz nonexistant topic xyzzy 99999\n\nRefused: nothing was retrieved that could support an answer.\n\nNot established by the retrieved evidence:\n\n- no passage was retrieved for the sub-question 'zzzz nonexistant topic xyzzy 99999'\n- no passage was retrieved for the sub-ques",
+  "citations": [],
+  "steps_used": 2
+}

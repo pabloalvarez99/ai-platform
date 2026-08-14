@@ -56,10 +56,13 @@ py -3.12 -m venv .venv
 Invoke-RestMethod http://127.0.0.1:8080/health
 Invoke-RestMethod http://127.0.0.1:8080/v1/platform/status `
   -Headers @{"X-API-Key"="dev-local"}
+Invoke-RestMethod http://127.0.0.1:8080/openapi.json | Select-Object -ExpandProperty info
 ```
 
 Open `http://127.0.0.1:8080/` for the read-only service console. The default upstream URLs are
 empty, so the four services appear as `unconfigured`; this is the expected $0 free path.
+Captain-only preview wiring (never production) is documented in
+[docs/PREVIEW-UPSTREAMS.md](docs/PREVIEW-UPSTREAMS.md).
 
 ![Status console on the free path: gateway up, four upstreams unconfigured](docs/assets/ui-status-unconfigured.png)
 
@@ -93,6 +96,9 @@ secret store in any non-demo deployment.
 | M12 · complete OpenAPI | LIVE | every public route documented; typed 401/404/413/415/429/502/503 examples asserted against live responses |
 | M13 · limiter protocol | LIVE | `RateLimiter` + memory default + optional Redis; [ADR-0002](docs/adr/0002-rate-limiter-backend.md); no global-429 claim on the public host |
 | M14 · OTel seam + optional upstreams | LIVE | `NullTracer` default; `GATEWAY_OTEL=1` console exporter; empty `*_URL` = unconfigured; [ADR-0003](docs/adr/0003-optional-upstreams.md) |
+| M15 · edge hygiene | LIVE | security headers; Redis timeouts/port; journal fixture-key redaction test; hostname-required URLs |
+| M16 · sibling proxy contracts | LIVE | `respx` + `tests/fixtures/siblings/*`; empty→503; transport→502; request-id pass-through; no Vercel in CI |
+| M17 · preview-only upstream recipe | LIVE | [PREVIEW-UPSTREAMS](docs/PREVIEW-UPSTREAMS.md); production env stays empty ([ADR-0004](docs/adr/0004-production-env-stays-empty.md)) |
 | Hosted free-path gateway | **LIVE** | [pax-ai-gateway.vercel.app](https://pax-ai-gateway.vercel.app) — Vercel, empty upstreams, `X-API-Key: dev-local`. Does **not** run P1–P4. Fly remains **PLANNED**. |
 
 LIVE means the gateway behavior is implemented and tested. It does **not** mean this repository

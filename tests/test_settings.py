@@ -42,6 +42,15 @@ def test_a_configured_upstream_is_normalised_and_reported() -> None:
     assert settings.configured_upstreams() == ("production_rag_url",)
 
 
+@pytest.mark.parametrize(
+    "value",
+    ["http://", "https://", "http://:8000", "https:///path", "ftp://example.com"],
+)
+def test_upstream_urls_without_a_usable_hostname_are_rejected(value: str) -> None:
+    with pytest.raises(ValidationError, match="http://"):
+        Settings(production_rag_url=value)
+
+
 def test_the_example_environment_ships_no_values() -> None:
     lines = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
     entries = [line for line in lines if line.strip() and not line.startswith("#")]
@@ -64,7 +73,7 @@ def test_no_committed_file_hardcodes_an_upstream_url() -> None:
         r"pax-ai-gateway\.vercel\.app|github\.com|img\.shields\.io|www\.python\.org|"
         r"keepachangelog\.com|semver\.org|opensource\.org|openapi\.vercel\.sh|"
         r"vercel\.com|opentelemetry\.io|fastapi\.tiangolo\.com|redis\.io"
-        r")",
+        r")(?=[:/?#]|$)",
         re.IGNORECASE,
     )
     watched = (".env.example", "vercel.json", "docker-compose.yml", "fly.toml", "Dockerfile")

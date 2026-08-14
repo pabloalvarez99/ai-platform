@@ -114,17 +114,29 @@ class RequestJournal:
     def entries(self, limit: int | None = None) -> list[JournalEntry]:
         """Return recent entries newest first, optionally capped at ``limit``."""
 
-        with self._lock:
-            ordered = list(reversed(self._entries))
-        return ordered if limit is None else ordered[:limit]
+        entries, _, _ = self.snapshot(limit)
+        return entries
 
     def stats(self) -> tuple[int, int]:
         """Return ``(recorded_total, dropped_total)`` for this process."""
 
+        _, recorded_total, dropped_total = self.snapshot()
+        return recorded_total, dropped_total
+
+    def snapshot(self, limit: int | None = None) -> tuple[list[JournalEntry], int, int]:
+        """Return ``(entries, recorded_total, dropped_total)`` under one lock.
+
+        Reading totals and entries separately can describe different buffer states when
+        another request records between the two calls. Operators read this page as one
+        consistent window, so the snapshot is atomic.
+        """
+
         with self._lock:
+            ordered = list(reversed(self._entries))
             recorded = self._recorded_total
             retained = len(self._entries)
-        return recorded, recorded - retained
+        entries = ordered if limit is None else ordered[:limit]
+        return entries, recorded, recorded - retained
 
 
 class JournalEntryModel(BaseModel):
@@ -195,8 +207,7 @@ async def platform_journal(
     """Return a bounded, key-free view of recent traffic."""
 
     journal: RequestJournal = request.app.state.journal
-    recorded_total, dropped_total = journal.stats()
-    entries = journal.entries(limit)
+    entries, recorded_total, dropped_total = journal.snapshot(limit)
     page = JournalPage(
         version=__version__,
         capacity=journal.capacity,

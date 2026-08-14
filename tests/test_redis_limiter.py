@@ -130,6 +130,32 @@ def test_a_configured_url_selects_redis_or_says_which_extra_is_missing() -> None
     assert limiter.describe().backend == "redis"
 
 
+async def test_from_url_sets_connect_and_command_timeouts_and_reads_port() -> None:
+    """A hung Redis must fail open; that only works if the client is bounded."""
+
+    try:
+        import redis.asyncio  # noqa: F401
+    except ImportError:
+        pytest.skip("redis extra is not installed")
+
+    from gateway.redis_limiter import (
+        REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS,
+        REDIS_SOCKET_TIMEOUT_SECONDS,
+        RedisLimiter,
+    )
+
+    limiter = RedisLimiter.from_url("redis://127.0.0.1:6381/0", "30/min")
+    try:
+        # redis-py stores kwargs on the connection pool; assert the bounds we set.
+        pool = limiter._client.connection_pool  # type: ignore[attr-defined]
+        kwargs = pool.connection_kwargs
+        assert kwargs["port"] == 6381
+        assert kwargs["socket_connect_timeout"] == REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS
+        assert kwargs["socket_timeout"] == REDIS_SOCKET_TIMEOUT_SECONDS
+    finally:
+        await limiter.aclose()
+
+
 @pytest.mark.skipif(not REDIS_URL, reason="REDIS_URL is not set; CI runs the memory limiter")
 async def test_a_real_redis_shares_one_window_across_limiters() -> None:
     """Two limiters on the same store must behave as one, which is the entire point."""
