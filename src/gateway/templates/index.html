@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Read-only status console for the AI Platform gateway.">
+    <title>AI Platform · Service status</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/app.css') }}">
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <p class="eyebrow">Portfolio operations edge</p>
+        <h1>AI Platform</h1>
+        <p class="lede">A bounded view of gateway and optional upstream availability.</p>
+      </header>
+
+      <section aria-labelledby="service-status-heading" class="panel">
+        <div class="panel-heading">
+          <h2 id="service-status-heading">Service status</h2>
+          <span class="version">v{{ snapshot.version }}</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Current gateway and upstream service availability</caption>
+            <thead><tr><th scope="col">Service</th><th scope="col">State</th></tr></thead>
+            <tbody>
+              {% for service, state in snapshot.services.items() %}
+              <tr>
+                <th scope="row">{{ service }}</th>
+                <td><span class="badge badge-{{ state }}">{{ state }}</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer>
+        <span>Request ID</span>
+        <code>{{ request_id }}</code>
+      </footer>
+    </main>
+  </body>
+</html>

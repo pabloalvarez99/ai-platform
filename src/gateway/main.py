@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 
 from gateway import __version__
@@ -12,6 +13,8 @@ from gateway.errors import GatewayError
 from gateway.proxy import router as proxy_router
 from gateway.ratelimit import FixedWindowRateLimiter
 from gateway.settings import Settings, get_settings
+from gateway.status import PACKAGE_ROOT
+from gateway.status import router as status_router
 
 
 def create_app(
@@ -59,6 +62,8 @@ def create_app(
     async def health() -> dict[str, str]:
         return {"status": "ok", "service": "gateway"}
 
+    application.mount("/static", StaticFiles(directory=PACKAGE_ROOT / "static"), name="static")
+    application.include_router(status_router)
     application.include_router(proxy_router)
     return application
 
