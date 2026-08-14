@@ -56,11 +56,14 @@ async def collect_status(settings: Settings, request_id: str) -> PlatformStatus:
         else:
             configured.append((name, base_url))
 
-    async with httpx.AsyncClient(timeout=settings.gateway_upstream_timeout_seconds) as client:
-        results = await asyncio.gather(
-            *(_probe(client, base_url, request_id) for _, base_url in configured)
+    if configured:
+        async with httpx.AsyncClient(timeout=settings.gateway_upstream_timeout_seconds) as client:
+            results = await asyncio.gather(
+                *(_probe(client, base_url, request_id) for _, base_url in configured)
+            )
+        services.update(
+            {name: result for (name, _), result in zip(configured, results, strict=True)}
         )
-    services.update({name: result for (name, _), result in zip(configured, results, strict=True)})
     ordered = {name: services[name] for name in ("rag", "research", "mao", "repomind", "gateway")}
     return PlatformStatus(version=__version__, services=ordered)
 

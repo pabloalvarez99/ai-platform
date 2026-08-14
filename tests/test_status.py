@@ -1,6 +1,7 @@
 """Aggregated status API and console tests."""
 
 import httpx
+import pytest
 import respx
 from fastapi.testclient import TestClient
 
@@ -10,7 +11,14 @@ from gateway.settings import Settings
 AUTH = {"X-API-Key": "dev-local"}
 
 
-def test_status_marks_all_optional_services_unconfigured() -> None:
+def test_status_marks_all_optional_services_unconfigured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail_if_client_is_built(*args: object, **kwargs: object) -> None:
+        del args, kwargs
+        raise AssertionError("Unconfigured status must not build an HTTP client.")
+
+    monkeypatch.setattr("gateway.status.httpx.AsyncClient", fail_if_client_is_built)
     response = TestClient(create_app(Settings())).get("/v1/platform/status", headers=AUTH)
 
     assert response.status_code == 200
