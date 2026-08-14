@@ -1,0 +1,30 @@
+{
+  "results": [
+    {
+      "name": "status-401",
+      "expect": 401,
+      "actual": 401,
+      "ok": true
+    },
+    {
+      "name": "status-200",
+      "expect": 200,
+      "actual": 200,
+      "ok": true
+    },
+    {
+      "name": "journal-401",
+      "expect": 401,
+      "actual": 401,
+      "ok": true
+    },
+    {
+      "name": "journal-200",
+      "expect": 200,
+      "actual": 200,
+      "ok": true
+    }
+  ],
+  "host": "https://pax-ai-gateway.vercel.app",
+  "captured_at": "2026-08-14T16:37:24-04:00"
+}

@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     repomind_url: str = ""
     gateway_api_keys: str = "dev-local"
     gateway_rate_limit: str = "30/min"
+    # Committed free-path policy (30/min). Blank disables the file and uses gateway_rate_limit.
+    gateway_quota_policy_path: str = "config/quota_policy.json"
     gateway_max_body_bytes: int = Field(default=1_048_576, ge=1)
     gateway_upstream_timeout_seconds: float = Field(default=1.0, gt=0)
     gateway_journal_capacity: int = Field(default=200, ge=1, le=10_000)

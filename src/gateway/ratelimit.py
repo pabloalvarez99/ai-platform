@@ -24,6 +24,7 @@ from fastapi import Depends, Request
 
 from gateway.auth import require_api_key
 from gateway.errors import rate_limited
+from gateway.quota_policy import QuotaPolicy
 
 _RATE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^\s*(?P<limit>[1-9]\d*)\s*/\s*(?P<unit>second|minute|hour|sec|min|hr|s|m|h)\s*$",
@@ -112,10 +113,14 @@ class InMemoryLimiter:
         window_seconds: float,
         *,
         clock: Callable[[], float] = time.monotonic,
+        per_key_limits: dict[str, int] | None = None,
+        policy_schema_version: int | None = None,
     ) -> None:
         self.limit = limit
         self.window_seconds = window_seconds
         self._clock = clock
+        self._per_key_limits = dict(per_key_limits or {})
+        self.policy_schema_version = policy_schema_version
         self._windows: dict[str, _Window] = {}
         self._lock = Lock()
 
@@ -128,16 +133,36 @@ class InMemoryLimiter:
         limit, window_seconds = parse_spec(spec)
         return cls(limit, window_seconds, clock=clock)
 
+    @classmethod
+    def from_policy(
+        cls, policy: QuotaPolicy, *, clock: Callable[[], float] = time.monotonic
+    ) -> "InMemoryLimiter":
+        """Build a limiter whose default and per-key budgets come from policy data."""
+
+        return cls(
+            policy.default_limit,
+            policy.window_seconds,
+            clock=clock,
+            per_key_limits=dict(policy.keys),
+            policy_schema_version=policy.schema_version,
+        )
+
+    def limit_for(self, identity: str) -> int:
+        """Return the configured per-window budget for one presented API key."""
+
+        return self._per_key_limits.get(identity, self.limit)
+
     def consume_now(self, identity: str) -> RateLimitDecision:
         """Consume a slot synchronously; the async ``consume`` wraps this."""
 
         now = self._clock()
+        limit = self.limit_for(identity)
         with self._lock:
             window = self._windows.get(identity)
             if window is None or now - window.started_at >= self.window_seconds:
                 self._windows[identity] = _Window(started_at=now, count=1)
                 return RateLimitDecision(allowed=True, retry_after=0)
-            if window.count < self.limit:
+            if window.count < limit:
                 window.count += 1
                 return RateLimitDecision(allowed=True, retry_after=0)
             retry_after = max(1, math.ceil(self.window_seconds - (now - window.started_at)))
@@ -164,14 +189,23 @@ def build_rate_limiter(
     redis_url: str = "",
     *,
     clock: Callable[[], float] | None = None,
+    policy: QuotaPolicy | None = None,
 ) -> RateLimiter:
     """Return the limiter this configuration asks for.
 
     Empty ``redis_url`` — the default everywhere, including the public deployment — means the
-    in-memory limiter and no import of the optional dependency.
+    in-memory limiter and no import of the optional dependency. When ``policy`` is set, its
+    default and per-key limits replace ``spec`` for the memory backend (Redis still uses the
+    policy default expressed as a rate string).
     """
 
     if not redis_url.strip():
+        if policy is not None:
+            return (
+                InMemoryLimiter.from_policy(policy)
+                if clock is None
+                else InMemoryLimiter.from_policy(policy, clock=clock)
+            )
         return (
             InMemoryLimiter.from_spec(spec)
             if clock is None
@@ -180,7 +214,8 @@ def build_rate_limiter(
 
     from gateway.redis_limiter import RedisLimiter
 
-    return RedisLimiter.from_url(redis_url.strip(), spec)
+    redis_spec = policy.as_rate_spec() if policy is not None else spec
+    return RedisLimiter.from_url(redis_url.strip(), redis_spec)
 
 
 async def enforce_rate_limit(request: Request, api_key: str = Depends(require_api_key)) -> str:
