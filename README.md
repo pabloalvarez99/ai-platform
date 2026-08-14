@@ -70,6 +70,15 @@ LIVE means the gateway behavior is implemented and tested. It does **not** mean 
 runs P1–P4, carries production traffic, or proves that combining the systems improves answer
 quality.
 
+The hosted deployment is serverless, and that changes how two numbers should be read. Rate limits
+and `/metrics` counters live in the memory of a single Vercel isolate — there is no Redis or other
+shared store — so the limit is enforced per isolate rather than per deployment, and a client spread
+across several warm isolates can exceed it in aggregate while `/metrics` reports only one isolate's
+slice of traffic. Isolates are recycled, so those counters reset without warning and a request that
+lands on a cold one pays a cold start of a few hundred milliseconds up to a couple of seconds. The
+hosted gateway still runs **P5 only** and never runs P1–P4. Pushes to `main` deploy it
+automatically; see [SHIP](docs/SHIP.md) for the connection and the verification curls.
+
 ## Routes and rewrite contract
 
 All `/v1/*` routes, including status, require `X-API-Key`. `/`, `/health`, and `/metrics` are open.
