@@ -6,6 +6,31 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-08-14
+
+### Added
+
+- Season ledger [docs/SEASON.md](docs/SEASON.md): 15 invariants, threat model, 90-day plan.
+- Quota policy as data: [config/quota_policy.json](config/quota_policy.json) (default 30/min),
+  loader, per-key overrides, characterization tests.
+- Audit export: `GET /v1/platform/journal?format=jsonl` (NDJSON, hashed `key_id` only);
+  tests forbid the fixture string `dev-local` in the export body; OpenAPI documents the media type.
+- Hosted HTTP transcripts under `docs/assets/transcripts/` (status/journal 401 and 200).
+- Sibling v0.3 offline fixtures: research compare, mao replay, repomind refs/history.
+- Proxy chaos suite: sibling 429/502/timeout with preserved `request_id` and typed transport 502.
+- [scripts/preview_upstreams_dry_run.ps1](scripts/preview_upstreams_dry_run.ps1) (never writes production).
+- [docs/REDIS-MATRIX.md](docs/REDIS-MATRIX.md) memory vs Redis matrix.
+- Load artifact [docs/assets/load.json](docs/assets/load.json) via
+  [scripts/load_public_edge.py](scripts/load_public_edge.py) (health + 401 only, single-isolate label).
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): all-unconfigured, 401 storm, preview-pointed-at-prod.
+- Expanded [docs/CASESTUDY.md](docs/CASESTUDY.md) (≥1500 words).
+
+### Still PLANNED
+
+- Fly deploy (billing blocks free path — do not claim live Fly).
+- Global / deployment-wide 429 on the public Vercel host without Redis.
+- Durable multi-instance SIEM audit log; OAuth; Prometheus scrape durability.
+
 ## [0.3.0] - 2026-08-14
 
 ### Added

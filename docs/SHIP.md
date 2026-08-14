@@ -1,4 +1,4 @@
-# SHIP — AI Platform v0.2.0
+# SHIP — AI Platform v1.0.0
 
 ## What CI proves
 
@@ -15,6 +15,9 @@
 - Aggregated status distinguishes `up`, `down`, and `unconfigured` as first-class states.
 - Body limits, JSON content types, and log redaction are enforced.
 - The request journal is keyed, caps at `GATEWAY_JOURNAL_CAPACITY`, and never stores raw keys.
+- Audit export (`format=jsonl`) never contains the fixture string `dev-local`.
+- Quota policy file defaults to 30/min and matches characterization tests.
+- Sibling v0.3 fixture contracts and proxy chaos (429/502/timeout) stay offline (`respx`).
 - OpenAPI documents every public route with typed failure examples that match live responses.
 - Ruff, strict mypy, and pytest run with provider keys and upstream URLs empty; OTel and Redis
   extras are not installed in CI.

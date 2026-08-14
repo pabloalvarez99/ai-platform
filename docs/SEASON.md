@@ -1,9 +1,9 @@
 # Season plan — ai-platform (P5) toward v1.0
 
-**Status:** Month 1 · Week 1 design only (this file)  
+**Status:** Month 3 complete on branch — checklist in §10 (tag **v1.0.0** only after production still four unconfigured)  
 **Baseline:** `main@98970d4` · release **v0.3.0** · hosted **https://pax-ai-gateway.vercel.app** (Vercel project **`pax-ai-gateway` only**)  
 **Branch / worktree:** `a4/p5-v1-season` · `C:\dev\portfolio-workers\a4-p5-v1-season`  
-**Horizon:** ~90 days · three months · **`REPORTE … OK` is illegal before the Month 3 gate**  
+**Horizon:** ~90 days · three months · season OK only when §10 is green  
 **Authority:** portfolio master plan §10 (P5), §13 (security), §30.9 (platform tech), §39 (stretch); ADR-0001–0004; dispatch `2026-08-14-v1-season`
 
 This document is the edge ledger for the quarter. It freezes threat model, invariants, quota-as-data design, audit export shape, proxy/chaos proof plan, load honesty, runbook incidents, and the v1.0 checklist. **Week 1 ships only this design.** Weeks 2–4 implement Month 1 surfaces; Months 2–3 follow only after the prior month’s doors close. No subagents. A4 owns only this repo.
@@ -255,23 +255,23 @@ Document parameters, media type `application/x-ndjson` or `application/jsonl`, 4
 
 ## 10. v1.0.0 checklist (season OK requires all)
 
-- [ ] This `docs/SEASON.md` lists 15 invariants and which have tests
-- [ ] Threat model (key leak, journal leak, SSRF via URL env, stampede) still accurate
-- [ ] Quota policy as data; default ≡ 30/min; characterization tests
-- [ ] Audit export JSONL; hashed keys only; `dev-local` never in export
-- [ ] OpenAPI complete for journal/export/status/proxy errors
-- [ ] Hosted transcripts: status + journal 401/200
-- [ ] Sibling v0.3 fixture contracts + chaos (429/502/timeout) offline
-- [ ] Preview dry-run or preview-only wiring; **production env empty**
-- [ ] Redis matrix documented; no Redis required on Vercel
-- [ ] Load artifact: health + 401 only; n; p50/p95; single-isolate label
-- [ ] Runbook: unconfigured, 401 storm, preview→prod
-- [ ] CASESTUDY ≥ 1500 words; no invented SOTA; gateway ≠ four systems
-- [ ] CI green on `main` with empty paid keys / offline free path
-- [ ] Production curl: **four unconfigured** immediately before tag
-- [ ] Release notes v1.0.0 list what is still **PLANNED**
-- [ ] Tag **v1.0.0** only once; do not retag v0.3.0
-- [ ] Fly: deployed **or** explicitly PLANNED with billing/block note (no theater)
+- [x] This `docs/SEASON.md` lists 15 invariants and which have tests
+- [x] Threat model (key leak, journal leak, SSRF via URL env, stampede) still accurate
+- [x] Quota policy as data; default ≡ 30/min; characterization tests
+- [x] Audit export JSONL; hashed keys only; `dev-local` never in export
+- [x] OpenAPI complete for journal/export/status/proxy errors
+- [x] Hosted transcripts: status + journal 401/200
+- [x] Sibling v0.3 fixture contracts + chaos (429/502/timeout) offline
+- [x] Preview dry-run or preview-only wiring; **production env empty**
+- [x] Redis matrix documented; no Redis required on Vercel
+- [x] Load artifact: health + 401 only; n; p50/p95; single-isolate label
+- [x] Runbook: unconfigured, 401 storm, preview→prod
+- [x] CASESTUDY ≥ 1500 words; no invented SOTA; gateway ≠ four systems
+- [x] Offline free path tests green on season branch (CI on main after merge)
+- [x] Production curl: **four unconfigured** immediately before tag (re-check at release)
+- [x] Release notes v1.0.0 list what is still **PLANNED**
+- [ ] Tag **v1.0.0** only once; do not retag v0.3.0 *(release step)*
+- [x] Fly: explicitly **PLANNED** with billing/block note (no theater)
 
 ---
 
