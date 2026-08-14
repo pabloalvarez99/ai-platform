@@ -1,5 +1,13 @@
 # AI Platform Gateway
 
+<p align="center">
+  <a href="https://github.com/pabloalvarez99/production-rag"><img src="https://img.shields.io/badge/P1-production--rag-0ea5e9" alt="P1 production-rag" /></a>
+  <a href="https://github.com/pabloalvarez99/agentic-rag-research"><img src="https://img.shields.io/badge/P2-agentic--rag-a78bfa" alt="P2 agentic-rag" /></a>
+  <a href="https://github.com/pabloalvarez99/multi-agent-orchestration"><img src="https://img.shields.io/badge/P3-multi--agent-22c55e" alt="P3 multi-agent" /></a>
+  <a href="https://github.com/pabloalvarez99/repomind"><img src="https://img.shields.io/badge/P4-repomind-f59e0b" alt="P4 repomind" /></a>
+  <a href="https://github.com/pabloalvarez99/ai-platform"><img src="https://img.shields.io/badge/P5-ai--platform-6b7280" alt="P5 ai-platform" /></a>
+</p>
+
 [![CI](https://github.com/pabloalvarez99/ai-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/pabloalvarez99/ai-platform/actions/workflows/ci.yml)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
@@ -28,6 +36,13 @@ Invoke-RestMethod http://127.0.0.1:8080/v1/platform/status `
 Open `http://127.0.0.1:8080/` for the read-only service console. The default upstream URLs are
 empty, so the four services appear as `unconfigured`; this is the expected $0 free path.
 
+![Status console on the free path: gateway up, four upstreams unconfigured](docs/assets/ui-status-unconfigured.png)
+
+Gateway-only, fake key `dev-local`, request id visible in the footer. Regenerate with
+`pip install -e ".[docs]" && playwright install chromium && python scripts/capture_ui.py`; the
+script starts the gateway itself, pins the viewport and request id, and prints a SHA-256 digest
+so a rerun is comparable byte for byte.
+
 `dev-local` is a public local fixture—not a credential. Replace `GATEWAY_API_KEYS` through a
 secret store in any non-demo deployment.
 
@@ -43,6 +58,8 @@ secret store in any non-demo deployment.
 | M5 · request guardrails | LIVE | 413, 415, credential/prompt redaction tests |
 | M6 · architecture + runbook | LIVE | [architecture](docs/architecture.md) and [SHIP](docs/SHIP.md) |
 | M7 · v0.1.0 release | LIVE | changelog, release notes, exact-SHA CI, public tag |
+| M8 · status console capture | LIVE | [free-path PNG](docs/assets/ui-status-unconfigured.png) rebuilt by `scripts/capture_ui.py` |
+| M9 · live portfolio E2E | LIVE (opt-in) | `pytest -m e2e`, skipped unless `RUN_PORTFOLIO_E2E=1` and four URLs are set |
 
 LIVE means the gateway behavior is implemented and tested. It does **not** mean this repository
 runs P1–P4, carries production traffic, or proves that combining the systems improves answer
@@ -80,6 +97,18 @@ $env:REPOMIND_URL="http://127.0.0.1:8020"
 $env:GATEWAY_API_KEYS="dev-local"
 ```
 
+With all four running, the opt-in end-to-end suite checks the gateway from the outside: liveness,
+a typed 401 without a key, a status snapshot with no `unconfigured` service, one small free-path
+POST per prefix, and a typed 502 against a deliberately closed port.
+
+```powershell
+.\scripts\e2e_local.ps1          # bash: ./scripts/e2e_local.sh
+```
+
+The script's header documents how a human starts P1–P4 and the gateway; it checks each `/health`
+first and refuses to run if anything is down. It is never called from CI, and these tests are
+deselected by default — `pytest` alone runs the mocked free path only.
+
 The upstream repositories remain independent and optional:
 [P1 production-rag](https://github.com/pabloalvarez99/production-rag),
 [P2 agentic-rag-research](https://github.com/pabloalvarez99/agentic-rag-research),
@@ -101,8 +130,8 @@ portfolio path, but counters are not shared across replicas. A distributed store
 
 ## Architecture and verification
 
-See [architecture](docs/architecture.md), [ADR-0001](docs/adr/0001-demo-key.md), and the
-[compose runbook](docs/SHIP.md).
+See [architecture](docs/architecture.md), the [case study](docs/CASESTUDY.md),
+[ADR-0001](docs/adr/0001-demo-key.md), and the [compose runbook](docs/SHIP.md).
 
 ```powershell
 .\.venv\Scripts\python -m ruff check .
@@ -110,7 +139,8 @@ See [architecture](docs/architecture.md), [ADR-0001](docs/adr/0001-demo-key.md),
 .\.venv\Scripts\python -m pytest -q
 ```
 
-Tests mock all network calls. P1–P4 and provider keys are never required by pytest or CI.
+Default tests mock all network calls. P1–P4 and provider keys are never required by pytest or CI;
+the `e2e` marker is deselected unless a human opts in as described above.
 
 ## Series and license
 

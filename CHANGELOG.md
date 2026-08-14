@@ -6,6 +6,16 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- Series navigation badges (P1–P5) and `docs/CASESTUDY.md`.
+- `scripts/capture_ui.py` and the regenerated free-path status console captures in
+  `docs/assets/`.
+- Opt-in live end-to-end suite (`tests/test_e2e_live.py`, marker `e2e`), skipped unless
+  `RUN_PORTFOLIO_E2E=1` and the four upstream URLs are set, with `scripts/e2e_local.ps1` and
+  `scripts/e2e_local.sh` documenting the human-run setup. Default pytest and CI are unchanged:
+  gateway-only, mocked, no upstream required.
+
 ## [0.1.0] - 2026-08-14
 
 ### Added
