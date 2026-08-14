@@ -22,6 +22,7 @@ from gateway.ratelimit import RateLimiter, build_rate_limiter
 from gateway.settings import Settings, get_settings
 from gateway.status import PACKAGE_ROOT
 from gateway.status import router as status_router
+from gateway.tracing import Tracer, build_tracer
 
 request_logger = logging.getLogger("gateway.request")
 
@@ -77,6 +78,7 @@ def create_app(
         resolved.gateway_rate_limit, resolved.gateway_redis_url, clock=clock
     )
     application.state.metrics = MetricsRegistry()
+    application.state.tracer = build_tracer(resolved.gateway_otel, "gateway", __version__)
     journal_capacity = resolved.gateway_journal_capacity
     application.state.journal = (
         RequestJournal(journal_capacity)
@@ -108,21 +110,35 @@ def create_app(
         request_logger.info(
             "gateway_request", extra={"request_metadata": redact_request_metadata(request)}
         )
+        tracer: Tracer = request.app.state.tracer
         started = time.perf_counter()
-        response = await call_next(request)
-        latency_ms = (time.perf_counter() - started) * 1000
+        with tracer.start_span(
+            f"{request.method} {request.url.path}",
+            {
+                "http.request.method": request.method,
+                "url.path": request.url.path,
+                "gateway.request_id": request_id,
+            },
+        ) as span:
+            response = await call_next(request)
+            latency_ms = (time.perf_counter() - started) * 1000
+            upstream = getattr(request.state, "upstream", None)
+            outcome = getattr(request.state, "upstream_outcome", None)
+            span.set_attribute("http.response.status_code", response.status_code)
+            if upstream is not None:
+                span.set_attribute("gateway.upstream", upstream)
+            if outcome is not None:
+                span.set_attribute("gateway.upstream_outcome", outcome)
+
         response.headers["X-Request-ID"] = request_id
-        request.app.state.metrics.record(
-            response.status_code,
-            upstream_outcome=getattr(request.state, "upstream_outcome", None),
-        )
+        request.app.state.metrics.record(response.status_code, upstream_outcome=outcome)
         request.app.state.journal.record(
             request_id=request_id,
             method=request.method,
             path=request.url.path,
             status=response.status_code,
             api_key=request.headers.get("x-api-key"),
-            upstream=getattr(request.state, "upstream", None),
+            upstream=upstream,
             latency_ms=latency_ms,
         )
         return response
@@ -157,11 +173,13 @@ def create_app(
     async def metrics(request: Request) -> dict[str, object]:
         registry: MetricsRegistry = request.app.state.metrics
         limiter: RateLimiter = request.app.state.rate_limiter
+        tracer: Tracer = request.app.state.tracer
         return {
             "version": __version__,
             "service": "gateway",
             **registry.snapshot(),
             "rate_limiter": limiter.describe().as_dict(),
+            "tracing": tracer.describe(),
         }
 
     application.mount("/static", StaticFiles(directory=PACKAGE_ROOT / "static"), name="static")

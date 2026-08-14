@@ -91,7 +91,9 @@ secret store in any non-demo deployment.
 | M10 · open `/metrics` | LIVE | per-process request, status-class, 401, and 429 counters |
 | M11 · request journal | LIVE | keyed `/v1/platform/journal`, salted `key_id`, ring-buffer and drop tests |
 | M12 · complete OpenAPI | LIVE | every public route documented; typed 401/404/413/415/429/502/503 examples asserted against live responses |
-| Hosted free-path gateway | **LIVE** | [pax-ai-gateway.vercel.app](https://pax-ai-gateway.vercel.app) — Vercel, empty upstreams, `X-API-Key: dev-local`. Does **not** run P1–P4. |
+| M13 · limiter protocol | LIVE | `RateLimiter` + memory default + optional Redis; [ADR-0002](docs/adr/0002-rate-limiter-backend.md); no global-429 claim on the public host |
+| M14 · OTel seam + optional upstreams | LIVE | `NullTracer` default; `GATEWAY_OTEL=1` console exporter; empty `*_URL` = unconfigured; [ADR-0003](docs/adr/0003-optional-upstreams.md) |
+| Hosted free-path gateway | **LIVE** | [pax-ai-gateway.vercel.app](https://pax-ai-gateway.vercel.app) — Vercel, empty upstreams, `X-API-Key: dev-local`. Does **not** run P1–P4. Fly remains **PLANNED**. |
 
 LIVE means the gateway behavior is implemented and tested. It does **not** mean this repository
 runs P1–P4, carries production traffic, or proves that combining the systems improves answer
@@ -202,7 +204,8 @@ The upstream repositories remain independent and optional:
 | `GATEWAY_UPSTREAM_TIMEOUT_SECONDS` | `1.0` | proxy and health-probe timeout |
 | `GATEWAY_JOURNAL_CAPACITY` | `200` | requests retained by the in-process journal |
 | `GATEWAY_REDIS_URL` | empty | opt in to the shared-window limiter; empty means in-memory |
-| four `*_URL` variables | empty | opt in to each upstream |
+| `GATEWAY_OTEL` | false | opt in to the OpenTelemetry console exporter; default is `NullTracer` |
+| four `*_URL` variables | empty | opt in to each upstream; empty stays `unconfigured` ([ADR-0003](docs/adr/0003-optional-upstreams.md)) |
 
 Rate limiting sits behind a `RateLimiter` protocol with two implementations. `InMemoryLimiter` is
 the default and what the public host runs: a fixed window per key in one process's memory,
@@ -224,11 +227,17 @@ never something you have to take on trust.
 deployment-wide 429 and does not claim to. Shipping the capability is not the same as running it.
 Reasoning in [ADR-0002](docs/adr/0002-rate-limiter-backend.md).
 
+Tracing is the same shape: call sites always open a span, the default `NullTracer` records
+nothing, and `GATEWAY_OTEL=1` with `pip install -e ".[otel]"` prints spans to the console. The
+public host leaves the flag off. Upstream URLs stay empty unless an operator sets them; the
+public Vercel project prefers empty over a greener screenshot
+([ADR-0003](docs/adr/0003-optional-upstreams.md)).
+
 ## Architecture and verification
 
 See [architecture](docs/architecture.md), the [case study](docs/CASESTUDY.md),
-[ADR-0001](docs/adr/0001-demo-key.md), [ADR-0002](docs/adr/0002-rate-limiter-backend.md), and the
-[compose runbook](docs/SHIP.md).
+[ADR-0001](docs/adr/0001-demo-key.md), [ADR-0002](docs/adr/0002-rate-limiter-backend.md),
+[ADR-0003](docs/adr/0003-optional-upstreams.md), and the [compose runbook](docs/SHIP.md).
 
 ```powershell
 .\.venv\Scripts\python -m ruff check .

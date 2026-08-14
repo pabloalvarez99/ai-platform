@@ -22,6 +22,9 @@ UPSTREAM_SETTINGS: Final[dict[str, str]] = {
     "mao": "mao_url",
     "repomind": "repomind_url",
 }
+UPSTREAM_VARIABLES: Final[dict[str, str]] = {
+    name: field.upper() for name, field in UPSTREAM_SETTINGS.items()
+}
 PACKAGE_ROOT = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=PACKAGE_ROOT / "templates")
 
@@ -127,8 +130,19 @@ async def console(request: Request) -> HTMLResponse:
     """Render the open, read-only operator console."""
 
     snapshot = await collect_status(request.app.state.settings, str(request.state.request_id))
+    unconfigured = [
+        name
+        for name, condition in snapshot.services.items()
+        if condition == "unconfigured"
+    ]
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={"snapshot": snapshot, "request_id": request.state.request_id},
+        context={
+            "snapshot": snapshot,
+            "request_id": request.state.request_id,
+            "upstream_count": len(UPSTREAM_SETTINGS),
+            "unconfigured_count": len(unconfigured),
+            "upstream_variables": UPSTREAM_VARIABLES,
+        },
     )

@@ -25,6 +25,9 @@ def test_metrics_is_public_like_health() -> None:
     assert body["version"] == __version__
     assert body["uptime_seconds"] >= 0
     assert body["http_requests_total"] == 0
+    assert body["tracing"] == "none"
+    assert body["rate_limiter"]["backend"] == "memory"
+    assert body["rate_limiter"]["scope"] == "process"
 
 
 def test_metrics_counts_requests_by_status_class() -> None:

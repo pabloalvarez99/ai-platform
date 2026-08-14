@@ -110,6 +110,7 @@ def test_documented_schemas_describe_the_journal_and_the_counters(
         "upstream_unconfigured_total",
         "upstream_ok_total",
         "rate_limiter",
+        "tracing",
     } <= set(components["MetricsSnapshot"]["properties"])
     assert "error_type" in components["GatewayErrorResponse"]["properties"]
 

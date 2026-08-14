@@ -1,9 +1,25 @@
-"""Typed gateway configuration."""
+"""Typed gateway configuration.
+
+Every optional capability is off unless the environment turns it on, and "off" is spelled the
+same way for all of them: an empty string. The four upstream URLs, the Redis limiter, and the
+OTel exporter all default to unset, which is exactly what the public deployment runs. Nothing
+in this repository — including ``.env.example`` — carries a value for any of them; a URL
+committed "just for convenience" is how a demo quietly starts claiming it runs four systems.
+"""
 
 from functools import lru_cache
+from typing import Final
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+UPSTREAM_FIELDS: Final[tuple[str, ...]] = (
+    "production_rag_url",
+    "agentic_rag_url",
+    "mao_url",
+    "repomind_url",
+)
+_ALLOWED_SCHEMES: Final[tuple[str, ...]] = ("http://", "https://")
 
 
 class Settings(BaseSettings):
@@ -21,6 +37,31 @@ class Settings(BaseSettings):
     gateway_upstream_timeout_seconds: float = Field(default=1.0, gt=0)
     gateway_journal_capacity: int = Field(default=200, ge=1, le=10_000)
     gateway_redis_url: str = ""
+    gateway_otel: bool = False
+
+    @field_validator(*UPSTREAM_FIELDS, mode="after")
+    @classmethod
+    def _validate_upstream_url(cls, value: str, /) -> str:
+        """Accept an empty value or an absolute HTTP(S) base URL, and nothing between.
+
+        A typo like ``127.0.0.1:8000`` would otherwise pass configuration and only surface as a
+        confusing 502 per request. Empty stays empty: that is ``unconfigured``, not an error.
+        """
+
+        candidate = value.strip()
+        if not candidate:
+            return ""
+        if not candidate.lower().startswith(_ALLOWED_SCHEMES):
+            raise ValueError(
+                "Upstream URLs must be absolute and start with http:// or https://, "
+                "or be empty to leave the service unconfigured."
+            )
+        return candidate.rstrip("/")
+
+    def configured_upstreams(self) -> tuple[str, ...]:
+        """Return the upstream fields that actually have a URL."""
+
+        return tuple(field for field in UPSTREAM_FIELDS if getattr(self, field))
 
 
 @lru_cache

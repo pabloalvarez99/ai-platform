@@ -109,3 +109,24 @@ It is an optional extra, never installed by CI, imported only when `GATEWAY_REDI
 and it fails open with a counter when the store is unreachable. The public deployment does not set
 that variable, so a deployment-wide 429 remains PLANNED rather than shipped-and-implied. Full
 reasoning in [ADR-0002](adr/0002-rate-limiter-backend.md).
+
+## Tracing boundary
+
+Every request opens a span in the same middleware that assigns the request id. The default
+implementation is `NullTracer`: a process-singleton span that discards attributes. That is the
+production path on the free host — not a stub waiting for a ticket. `GATEWAY_OTEL=1` selects
+`OtelTracer`, which imports the optional OpenTelemetry SDK and attaches a console exporter. The
+SDK is never a hard dependency; CI does not install it; the public host leaves the flag off.
+`/metrics` publishes `tracing: "none"` or `tracing: "otel-console"` so the active backend is
+visible without reading environment variables.
+
+## Configuration boundary
+
+The four upstream URL settings, `GATEWAY_REDIS_URL`, and `GATEWAY_OTEL` all default off. Empty
+string is the spelled form of "unconfigured" for URLs; non-empty values must be absolute
+`http://` or `https://` bases. Nothing in the repository commits a value for any of them. The
+status console treats `unconfigured` as a neutral configuration state and names the env var that
+would opt each service in. Full reasoning in [ADR-0003](adr/0003-optional-upstreams.md).
+
+Fly remains an alternate Docker host path in `fly.toml` (**PLANNED**). The live free-path host is
+Vercel; see [SHIP](SHIP.md).

@@ -4,6 +4,7 @@ import json
 
 from fastapi.testclient import TestClient
 
+from gateway import __version__
 from gateway.journal import ANONYMOUS_KEY_ID, RequestJournal
 from gateway.main import create_app
 from gateway.settings import Settings
@@ -18,7 +19,7 @@ def test_journal_records_the_requests_the_gateway_served() -> None:
 
     page = client.get("/v1/platform/journal", headers=AUTH).json()
 
-    assert page["version"] == "0.1.0"
+    assert page["version"] == __version__
     assert page["returned"] == len(page["entries"])
     paths = [entry["path"] for entry in page["entries"]]
     # Newest first, and the read itself is absent: entries are recorded after the

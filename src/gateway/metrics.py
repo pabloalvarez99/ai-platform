@@ -54,6 +54,9 @@ class MetricsSnapshot(BaseModel):
         description="Proxy calls where a configured upstream could not be reached."
     )
     rate_limiter: LimiterInfo
+    tracing: str = Field(
+        description="Active tracer: 'none' by default, 'otel-console' when GATEWAY_OTEL is set."
+    )
 
 
 @dataclass
