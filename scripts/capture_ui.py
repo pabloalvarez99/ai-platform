@@ -10,7 +10,13 @@ gateway that is up. The optional second capture starts a tiny in-process stub th
 without any network access or any P1-P4 code.
 
 Request IDs are supplied through the ``X-Request-ID`` header the gateway already honours, so
-the footer shows a real correlation id and the PNGs stay byte-stable across runs.
+the footer shows a real correlation id and the page contains no per-run text.
+
+Byte-stability is scoped to one pin. ``[docs]`` pins ``playwright==1.62.0``, and the captures
+committed under ``docs/assets`` reproduce byte-for-byte only with that release and the Chromium
+build ``playwright install chromium`` downloads for it. Any other Playwright or Chromium version
+may rasterise the identical DOM differently, so a hash mismatch after an upgrade is expected and
+means "re-run this script and commit the new PNGs", not "the console changed".
 """
 
 from __future__ import annotations

@@ -41,7 +41,10 @@ empty, so the four services appear as `unconfigured`; this is the expected $0 fr
 Gateway-only, fake key `dev-local`, request id visible in the footer. Regenerate with
 `pip install -e ".[docs]" && playwright install chromium && python scripts/capture_ui.py`; the
 script starts the gateway itself, pins the viewport and request id, and prints a SHA-256 digest
-so a rerun is comparable byte for byte.
+so a rerun is comparable byte for byte. That comparison is only valid for the pinned
+`playwright==1.62.0` and the Chromium build it installs: another version can rasterise the same
+DOM differently, so a digest change after an upgrade means "recommit the PNGs", not "the console
+changed".
 
 `dev-local` is a public local fixture—not a credential. Replace `GATEWAY_API_KEYS` through a
 secret store in any non-demo deployment.
@@ -60,6 +63,8 @@ secret store in any non-demo deployment.
 | M7 · v0.1.0 release | LIVE | changelog, release notes, exact-SHA CI, public tag |
 | M8 · status console capture | LIVE | [free-path PNG](docs/assets/ui-status-unconfigured.png) rebuilt by `scripts/capture_ui.py` |
 | M9 · live portfolio E2E | LIVE (opt-in) | `pytest -m e2e`, skipped unless `RUN_PORTFOLIO_E2E=1` and four URLs are set |
+| M10 · open `/metrics` | LIVE | per-process request, status-class, 401, and 429 counters |
+| Hosted free-path gateway | PLANNED | [`fly.toml`](fly.toml) is complete; `fly apps create` is blocked on Fly billing — see [SHIP](docs/SHIP.md#hosted-free-path-gateway--planned-blocked-on-fly-billing). No URL is published until it actually deploys. |
 
 LIVE means the gateway behavior is implemented and tested. It does **not** mean this repository
 runs P1–P4, carries production traffic, or proves that combining the systems improves answer
@@ -67,7 +72,7 @@ quality.
 
 ## Routes and rewrite contract
 
-All `/v1/*` routes, including status, require `X-API-Key`. `/` and `/health` are open.
+All `/v1/*` routes, including status, require `X-API-Key`. `/`, `/health`, and `/metrics` are open.
 
 | Gateway route | Environment variable | Upstream rewrite |
 |---|---|---|
@@ -76,6 +81,12 @@ All `/v1/*` routes, including status, require `X-API-Key`. `/` and `/health` are
 | `/v1/tasks` | `MAO_URL` | `/v1/tasks` |
 | `/v1/code/ask` | `REPOMIND_URL` | `/v1/code/ask` |
 | `/v1/platform/status` | all four, optional | probes each configured `/health` |
+| `/metrics` | — | open, in-process counters; no upstream call |
+
+`/metrics` returns JSON: uptime, `http_requests_total`, counts per status class, and separate
+`unauthorized_total` / `rate_limited_total`. It is open for the same reason `/health` is — the
+numbers are aggregates for one process, name no key and no upstream, and gating them would mean
+handing out one more secret. Counters live in memory and reset when the process restarts.
 
 The gateway preserves query parameters and JSON bodies, strips its own `X-API-Key`, and forwards
 `X-Request-ID` (or creates one). Unset upstreams fail immediately with typed 503; configured but
