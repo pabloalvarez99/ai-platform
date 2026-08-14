@@ -1,0 +1,39 @@
+{
+  "trace_schema": 1,
+  "status": "done",
+  "stop_reason": "writer_complete",
+  "result_author": "writer",
+  "agents_involved": ["orchestrator", "researcher", "writer"],
+  "result": {
+    "summary": "Free-path replay fixture: orchestration completed without live specialists."
+  },
+  "trace": [
+    {
+      "event": "task_accepted",
+      "agent": "orchestrator",
+      "payload": {"task": "summarize free path", "seed": 1}
+    },
+    {
+      "event": "handoff",
+      "agent": "orchestrator",
+      "payload": {"to": "researcher", "reason": "gather_evidence"}
+    },
+    {
+      "event": "specialist_result",
+      "agent": "researcher",
+      "payload": {"notes": 2, "mode": "fake"}
+    },
+    {
+      "event": "handoff",
+      "agent": "orchestrator",
+      "payload": {"to": "writer", "reason": "synthesize"}
+    },
+    {
+      "event": "stop",
+      "agent": "writer",
+      "payload": {"stop_reason": "writer_complete"}
+    }
+  ],
+  "replay": true,
+  "source": "file"
+}

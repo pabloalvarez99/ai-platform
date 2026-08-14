@@ -1,0 +1,22 @@
+{
+  "repo_id": "mini_js",
+  "path": "src/foo.js",
+  "snapshots": [
+    {
+      "snapshot_id": "snap_001",
+      "captured_at": "2026-08-14T00:00:00Z",
+      "content_hash": "sha256:fixture-history-001",
+      "start_line": 1,
+      "end_line": 20
+    },
+    {
+      "snapshot_id": "snap_002",
+      "captured_at": "2026-08-14T12:00:00Z",
+      "content_hash": "sha256:fixture-history-002",
+      "start_line": 1,
+      "end_line": 22
+    }
+  ],
+  "source": "content_addressed_index",
+  "git": false
+}

@@ -1,0 +1,18 @@
+{
+  "left_status": "done",
+  "right_status": "refused",
+  "field_diffs": [
+    {
+      "path": "status",
+      "left": "done",
+      "right": "refused"
+    },
+    {
+      "path": "citations",
+      "left": [{"marker": 1, "source_path": "fake_corpus/agent-loops.md", "chunk_id": "agent-loops-4"}],
+      "right": []
+    }
+  ],
+  "identical": false,
+  "compare_mode": "payload"
+}
