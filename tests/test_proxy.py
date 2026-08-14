@@ -4,6 +4,7 @@ import json
 import re
 
 import httpx
+import pytest
 import respx
 from fastapi.testclient import TestClient
 
@@ -68,3 +69,28 @@ def test_unknown_prefix_is_typed_404() -> None:
 
     assert response.status_code == 404
     assert response.json()["error_type"] == "route_not_found"
+
+
+@pytest.mark.parametrize(
+    ("setting", "gateway_path", "upstream_path"),
+    [
+        ("production_rag_url", "/v1/rag/query", "/v1/query"),
+        ("agentic_rag_url", "/v1/research", "/v1/research"),
+        ("mao_url", "/v1/tasks", "/v1/tasks"),
+        ("repomind_url", "/v1/code/ask", "/v1/code/ask"),
+    ],
+)
+@respx.mock
+def test_every_documented_prefix_rewrites_to_its_upstream_contract(
+    setting: str, gateway_path: str, upstream_path: str
+) -> None:
+    upstream_url = f"http://service.local{upstream_path}"
+    route = respx.post(upstream_url).mock(return_value=httpx.Response(200, json={"ok": True}))
+    app = create_app(Settings(**{setting: "http://service.local"}))
+
+    response = TestClient(app).post(
+        gateway_path, headers={"X-API-Key": "dev-local"}, json={"probe": True}
+    )
+
+    assert response.status_code == 200
+    assert route.call_count == 1
