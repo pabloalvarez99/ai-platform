@@ -42,7 +42,7 @@ secret store in any non-demo deployment.
 | M4 · status API + console | LIVE | mocked `up/down/unconfigured` probes and accessible HTML |
 | M5 · request guardrails | LIVE | 413, 415, credential/prompt redaction tests |
 | M6 · architecture + runbook | LIVE | [architecture](docs/architecture.md) and [SHIP](docs/SHIP.md) |
-| M7 · v0.1.0 release | PLANNED | publish only after the exact `main` SHA is green |
+| M7 · v0.1.0 release | LIVE | changelog, release notes, exact-SHA CI, public tag |
 
 LIVE means the gateway behavior is implemented and tested. It does **not** mean this repository
 runs P1–P4, carries production traffic, or proves that combining the systems improves answer

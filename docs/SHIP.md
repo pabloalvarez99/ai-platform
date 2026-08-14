@@ -43,7 +43,7 @@ set gateway URLs to the internal service names in an ignored `.env`, for example
 - [x] M4 protected status API and open console
 - [x] M5 body and redaction guardrails
 - [x] M6 architecture and compose runbook
-- [ ] M7 tag/release after exact-`main` CI is green
+- [x] M7 tag/release after exact-`main` CI is green
 - [ ] Hosted multi-service deployment (PLANNED)
 - [ ] Distributed rate limit (PLANNED)
 - [ ] TLS termination and key rotation automation (deployment concerns; PLANNED)
