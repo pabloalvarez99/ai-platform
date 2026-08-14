@@ -96,7 +96,16 @@ matching implementation fails too.
 
 ## Scaling boundary
 
-The local fixed-window limiter is honest portfolio infrastructure: thread-safe within one Python
-process, deterministic in tests, and free. It is not a distributed quota system. Multiple gateway
-replicas would require a shared atomic store and a deployment-specific trust boundary; those are
-PLANNED, not simulated here.
+Rate limiting is a `RateLimiter` protocol with two implementations, chosen by
+`build_rate_limiter` from one environment variable. `InMemoryLimiter` is the default and what the
+public host runs: thread-safe within one Python process, deterministic in tests, and free. It is
+not a distributed quota system, and it no longer has to pretend otherwise — `describe()` reports
+`scope: "process"` and `/metrics` publishes it, so the reach of the limit is data rather than a
+claim in prose.
+
+`RedisLimiter` is the multi-instance implementation of the same protocol: one Lua script running
+`INCR` plus a conditional `PEXPIRE`, so the increment and its TTL cannot be separated by a crash.
+It is an optional extra, never installed by CI, imported only when `GATEWAY_REDIS_URL` is set,
+and it fails open with a counter when the store is unreachable. The public deployment does not set
+that variable, so a deployment-wide 429 remains PLANNED rather than shipped-and-implied. Full
+reasoning in [ADR-0002](adr/0002-rate-limiter-backend.md).

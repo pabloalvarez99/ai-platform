@@ -26,6 +26,10 @@ dev = [
   "respx>=0.22,<1",
   "ruff>=0.9,<1",
 ]
+redis = [
+  # Only needed by GATEWAY_REDIS_URL deployments. CI and the public host do not install it.
+  "redis>=5.2,<7",
+]
 docs = [
   # Pinned exactly: the checked-in console PNGs are byte-stable only for this
   # Playwright release and the Chromium build it downloads. A different version
@@ -61,6 +65,13 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 python_version = "3.12"
 strict = true
 files = ["src/gateway"]
+
+# The Redis client is an optional extra that CI deliberately does not install, so its import
+# is unresolvable here by design. The limiter narrows the client to the AsyncRedisClient
+# protocol immediately, so nothing downstream of that import is untyped.
+[[tool.mypy.overrides]]
+module = ["redis.*"]
+ignore_missing_imports = true
 
 [tool.vercel]
 entrypoint = "gateway.main:app"

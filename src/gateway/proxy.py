@@ -99,6 +99,7 @@ async def proxy_request(request: Request, service: str, path: str = "") -> Respo
             request_id=request_id,
         )
     if target_url == "":
+        request.state.upstream_outcome = "unconfigured"
         return error_response(
             status_code=503,
             error=f"The {service} upstream is not configured.",
@@ -120,6 +121,7 @@ async def proxy_request(request: Request, service: str, path: str = "") -> Respo
                 headers=headers,
             )
     except httpx.HTTPError:
+        request.state.upstream_outcome = "down"
         return error_response(
             status_code=502,
             error=f"The {service} upstream could not be reached.",
@@ -127,6 +129,9 @@ async def proxy_request(request: Request, service: str, path: str = "") -> Respo
             request_id=request_id,
         )
 
+    # "ok" means the upstream answered, not that it liked the request: a 4xx it produced itself
+    # is still evidence the hop worked, which is what this counter is for.
+    request.state.upstream_outcome = "ok"
     response_headers = {
         name: upstream.headers[name]
         for name in FORWARDED_RESPONSE_HEADERS

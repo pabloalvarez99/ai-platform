@@ -18,7 +18,7 @@ from gateway.journal import RequestJournal
 from gateway.journal import router as journal_router
 from gateway.metrics import MetricsRegistry, MetricsSnapshot
 from gateway.proxy import router as proxy_router
-from gateway.ratelimit import FixedWindowRateLimiter
+from gateway.ratelimit import RateLimiter, build_rate_limiter
 from gateway.settings import Settings, get_settings
 from gateway.status import PACKAGE_ROOT
 from gateway.status import router as status_router
@@ -71,15 +71,13 @@ def create_app(
         openapi_tags=API_TAGS,
         license_info={"name": "MIT", "identifier": "MIT"},
     )
-    application.state.settings = settings or get_settings()
-    rate_spec = application.state.settings.gateway_rate_limit
-    application.state.rate_limiter = (
-        FixedWindowRateLimiter.from_spec(rate_spec)
-        if clock is None
-        else FixedWindowRateLimiter.from_spec(rate_spec, clock=clock)
+    resolved = settings or get_settings()
+    application.state.settings = resolved
+    application.state.rate_limiter = build_rate_limiter(
+        resolved.gateway_rate_limit, resolved.gateway_redis_url, clock=clock
     )
     application.state.metrics = MetricsRegistry()
-    journal_capacity = application.state.settings.gateway_journal_capacity
+    journal_capacity = resolved.gateway_journal_capacity
     application.state.journal = (
         RequestJournal(journal_capacity)
         if clock is None
@@ -106,6 +104,7 @@ def create_app(
         request_id = request.headers.get("x-request-id") or str(uuid4())
         request.state.request_id = request_id
         request.state.upstream = None
+        request.state.upstream_outcome = None
         request_logger.info(
             "gateway_request", extra={"request_metadata": redact_request_metadata(request)}
         )
@@ -113,7 +112,10 @@ def create_app(
         response = await call_next(request)
         latency_ms = (time.perf_counter() - started) * 1000
         response.headers["X-Request-ID"] = request_id
-        request.app.state.metrics.record(response.status_code)
+        request.app.state.metrics.record(
+            response.status_code,
+            upstream_outcome=getattr(request.state, "upstream_outcome", None),
+        )
         request.app.state.journal.record(
             request_id=request_id,
             method=request.method,
@@ -147,12 +149,20 @@ def create_app(
             "Open, like `/health`: the numbers are aggregate counts for one ephemeral process, "
             "they name no key and no upstream, and a monitor that needed a key would be one "
             "more secret to hand out. Counters are in-memory and reset with the process, and "
-            "the request being served is counted after this snapshot is taken."
+            "the request being served is counted after this snapshot is taken.\n\n"
+            "`rate_limiter.scope` states how far the limit actually reaches: `process` when the "
+            "window lives in this instance's memory, `deployment` when a shared store backs it."
         ),
     )
     async def metrics(request: Request) -> dict[str, object]:
         registry: MetricsRegistry = request.app.state.metrics
-        return {"version": __version__, "service": "gateway", **registry.snapshot()}
+        limiter: RateLimiter = request.app.state.rate_limiter
+        return {
+            "version": __version__,
+            "service": "gateway",
+            **registry.snapshot(),
+            "rate_limiter": limiter.describe().as_dict(),
+        }
 
     application.mount("/static", StaticFiles(directory=PACKAGE_ROOT / "static"), name="static")
     application.include_router(status_router)

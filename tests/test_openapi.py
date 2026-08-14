@@ -104,7 +104,13 @@ def test_documented_schemas_describe_the_journal_and_the_counters(
         "latency_ms",
         "ts_offset",
     }
-    assert "unauthorized_total" in components["MetricsSnapshot"]["properties"]
+    assert {
+        "auth_denied_total",
+        "rate_limited_total",
+        "upstream_unconfigured_total",
+        "upstream_ok_total",
+        "rate_limiter",
+    } <= set(components["MetricsSnapshot"]["properties"])
     assert "error_type" in components["GatewayErrorResponse"]["properties"]
 
 

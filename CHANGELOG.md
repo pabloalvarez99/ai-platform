@@ -8,6 +8,20 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- `RateLimiter` protocol with two implementations. `InMemoryLimiter` is the default and what the
+  public host runs; `RedisLimiter` (optional extra `.[redis]`, enabled by `GATEWAY_REDIS_URL`)
+  shares one fixed window across instances through a single `INCR` + conditional `PEXPIRE` Lua
+  script. Identities are hashed before they become Redis keys, and an unreachable store fails open
+  and counts it. CI installs no Redis; the decision logic is covered by a stub client and only the
+  real-server test is skipped, unless `REDIS_URL` is set. Reasoning in
+  [ADR-0002](docs/adr/0002-rate-limiter-backend.md).
+- `GATEWAY_REDIS_URL` setting and the `redis` optional dependency group.
+- `/metrics` publishes `rate_limiter`: backend, limit, window, and `scope` — `process` when the
+  window reaches one instance, `deployment` when a shared store backs it — so the reach of the
+  limit is data rather than a claim in the docs.
+- `/metrics` counters named after the decision the edge made rather than the status code:
+  `upstream_unconfigured_total`, `upstream_ok_total`, and `upstream_down_total`, so a 503 from an
+  empty URL is distinguishable from a 502 against a configured one.
 - In-process request journal and `GET /v1/platform/journal` (key required). Each entry records
   `request_id`, `method`, `path`, `status`, `key_id`, `upstream`, `latency_ms`, and `ts_offset`.
   `key_id` is a digest of the supplied key salted per process, so the raw key is never stored and
@@ -44,6 +58,13 @@ All notable changes to this project are documented in this file. The format foll
 - The opt-in E2E port probe keeps its loopback socket bound until the 502 assertion finishes, so
   another process cannot claim the port mid-test, and the per-prefix routing assertion now also
   rejects 413, 415, and 429 as "the gateway answered, the upstream never saw it".
+- **Breaking (metrics payload):** `/metrics` renames `unauthorized_total` to `auth_denied_total`.
+  The counters are now named after the decision, not the status code, so they stay meaningful if
+  a code ever changes.
+- `FixedWindowRateLimiter` is now `InMemoryLimiter` behind the `RateLimiter` protocol, and
+  `consume` is asynchronous. The synchronous core stays available as `consume_now`. `consume` is
+  async even though the memory backend never awaits: widening the protocol after call sites exist
+  would mean editing all of them.
 - The proxy registers one route per HTTP method instead of one route answering six. FastAPI
   derives an operation id per route, so the previous shape published the same `operationId` for
   all six methods and any generated client collided on it. Operation ids are now spelled out

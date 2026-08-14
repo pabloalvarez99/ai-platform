@@ -123,10 +123,17 @@ All `/v1/*` routes, including status, require `X-API-Key`. `/`, `/health`, and `
 | `/metrics` | — | open, in-process counters; no upstream call |
 | `/openapi.json`, `/docs` | — | open; every route above, with typed 401/413/415/429/502/503 |
 
-`/metrics` returns JSON: uptime, `http_requests_total`, counts per status class, and separate
-`unauthorized_total` / `rate_limited_total`. It is open for the same reason `/health` is — the
-numbers are aggregates for one process, name no key and no upstream, and gating them would mean
-handing out one more secret. Counters live in memory and reset when the process restarts.
+`/metrics` returns JSON: uptime, `http_requests_total`, counts per status class, and counters
+named after the decision the edge made rather than the status code it produced —
+`auth_denied_total`, `rate_limited_total`, `upstream_unconfigured_total`, `upstream_ok_total`,
+`upstream_down_total`. The last two are the pair worth watching: a 503 from an empty URL is the
+free path behaving correctly, a 502 from a configured one is an incident, and a status class
+cannot tell them apart. It also publishes `rate_limiter` — backend, limit, window, and `scope` —
+so the reach of the limit is a fact in the payload rather than a claim in the docs.
+
+It is open for the same reason `/health` is: the numbers are aggregates for one process, name no
+key and no upstream, and gating them would mean handing out one more secret. Counters live in
+memory and reset when the process restarts.
 
 ### Request journal
 
@@ -194,15 +201,34 @@ The upstream repositories remain independent and optional:
 | `GATEWAY_MAX_BODY_BYTES` | `1048576` | maximum proxied request body |
 | `GATEWAY_UPSTREAM_TIMEOUT_SECONDS` | `1.0` | proxy and health-probe timeout |
 | `GATEWAY_JOURNAL_CAPACITY` | `200` | requests retained by the in-process journal |
+| `GATEWAY_REDIS_URL` | empty | opt in to the shared-window limiter; empty means in-memory |
 | four `*_URL` variables | empty | opt in to each upstream |
 
-The limiter is intentionally process-local: it is deterministic and dependency-free for the
-portfolio path, but counters are not shared across replicas. A distributed store remains PLANNED.
+Rate limiting sits behind a `RateLimiter` protocol with two implementations. `InMemoryLimiter` is
+the default and what the public host runs: a fixed window per key in one process's memory,
+deterministic and dependency-free. `RedisLimiter` is the multi-instance story — one atomic
+`INCR` + `PEXPIRE` Lua script so every instance shares one window — and it is used only when
+`GATEWAY_REDIS_URL` is set, from the optional extra:
+
+```powershell
+.\.venv\Scripts\python -m pip install -e ".[redis]"
+$env:GATEWAY_REDIS_URL="redis://127.0.0.1:6379/0"
+```
+
+CI runs the memory limiter and installs no Redis. The Redis decision logic is covered on every CI
+run through a stub client; the one test that needs a real server is skipped unless `REDIS_URL` is
+set. `/metrics` publishes which backend is live and its `scope`, so the reach of the limit is
+never something you have to take on trust.
+
+**The public deployment does not set `GATEWAY_REDIS_URL`**, so it does not enforce a
+deployment-wide 429 and does not claim to. Shipping the capability is not the same as running it.
+Reasoning in [ADR-0002](docs/adr/0002-rate-limiter-backend.md).
 
 ## Architecture and verification
 
 See [architecture](docs/architecture.md), the [case study](docs/CASESTUDY.md),
-[ADR-0001](docs/adr/0001-demo-key.md), and the [compose runbook](docs/SHIP.md).
+[ADR-0001](docs/adr/0001-demo-key.md), [ADR-0002](docs/adr/0002-rate-limiter-backend.md), and the
+[compose runbook](docs/SHIP.md).
 
 ```powershell
 .\.venv\Scripts\python -m ruff check .
