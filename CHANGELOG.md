@@ -17,10 +17,9 @@ All notable changes to this project are documented in this file. The format foll
   gateway-only, mocked, no upstream required.
 - Open `GET /metrics` reporting process uptime, total HTTP requests, requests per status class,
   and separate unauthorized (401) and rate-limited (429) counters, in memory and per process.
-- `fly.toml` for a gateway-only public deployment: existing Dockerfile, forced HTTPS,
-  `/health` check, one 256 MB shared machine that auto-stops, empty upstreams. Not deployed —
-  `fly apps create` is blocked on Fly billing, so the hosted milestone stays PLANNED and no URL
-  is published.
+- `fly.toml` for an alternate Docker host (still undeployed; Fly billing blocks `apps create`).
+- Vercel production host **LIVE**: <https://pax-ai-gateway.vercel.app> (`main.py` +
+  `@vercel/python`, empty upstreams, fixture key `dev-local`).
 
 ### Changed
 

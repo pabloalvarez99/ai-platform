@@ -55,3 +55,6 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 python_version = "3.12"
 strict = true
 files = ["src/gateway"]
+
+[tool.vercel]
+entrypoint = "gateway.main:app"

@@ -64,7 +64,7 @@ secret store in any non-demo deployment.
 | M8 · status console capture | LIVE | [free-path PNG](docs/assets/ui-status-unconfigured.png) rebuilt by `scripts/capture_ui.py` |
 | M9 · live portfolio E2E | LIVE (opt-in) | `pytest -m e2e`, skipped unless `RUN_PORTFOLIO_E2E=1` and four URLs are set |
 | M10 · open `/metrics` | LIVE | per-process request, status-class, 401, and 429 counters |
-| Hosted free-path gateway | PLANNED | [`fly.toml`](fly.toml) is complete; `fly apps create` is blocked on Fly billing — see [SHIP](docs/SHIP.md#hosted-free-path-gateway--planned-blocked-on-fly-billing). No URL is published until it actually deploys. |
+| Hosted free-path gateway | **LIVE** | [pax-ai-gateway.vercel.app](https://pax-ai-gateway.vercel.app) — Vercel, empty upstreams, `X-API-Key: dev-local`. Does **not** run P1–P4. |
 
 LIVE means the gateway behavior is implemented and tested. It does **not** mean this repository
 runs P1–P4, carries production traffic, or proves that combining the systems improves answer
