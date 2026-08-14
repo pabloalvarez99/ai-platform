@@ -1,0 +1,30 @@
+[
+  {
+    "path": "src/foo.js",
+    "qualname": "foo",
+    "start_line": 6,
+    "end_line": 8,
+    "kind": "function"
+  },
+  {
+    "path": "src/foo.js",
+    "qualname": "bar",
+    "start_line": 10,
+    "end_line": 12,
+    "kind": "function"
+  },
+  {
+    "path": "src/util.ts",
+    "qualname": "Counter",
+    "start_line": 3,
+    "end_line": 10,
+    "kind": "class"
+  },
+  {
+    "path": "src/util.ts",
+    "qualname": "loadConfig",
+    "start_line": 12,
+    "end_line": 14,
+    "kind": "async_function"
+  }
+]

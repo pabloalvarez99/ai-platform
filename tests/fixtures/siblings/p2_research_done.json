@@ -1,0 +1,17 @@
+{
+  "status": "done",
+  "report": "Question: what is free path?\n\nFindings, each one a retrieved passage:\n\n- A trace records one event per decision \u2014 plan created, tool called, tool result, critique, synthesis, stop \u2014 with the payload that decision was made from. [1]\n- Chunking splits a document on its heading stru",
+  "citations": [
+    {
+      "marker": 1,
+      "source_path": "fake_corpus/agent-loops.md",
+      "chunk_id": "agent-loops-4"
+    },
+    {
+      "marker": 2,
+      "source_path": "fake_corpus/chunking.md",
+      "chunk_id": "chunking-1"
+    }
+  ],
+  "steps_used": 1
+}

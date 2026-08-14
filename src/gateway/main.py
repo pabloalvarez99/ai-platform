@@ -26,6 +26,16 @@ from gateway.tracing import Tracer, build_tracer
 
 request_logger = logging.getLogger("gateway.request")
 
+# Edge hygiene headers applied to every response, including typed errors. CSP is intentionally
+# omitted: the console is a small same-origin HTML page with a local stylesheet, and a CSP
+# string would need ongoing maintenance without changing the threat model of a free-path demo.
+SECURITY_HEADERS: dict[str, str] = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+}
+
 API_DESCRIPTION = """
 The free-path operations edge for a five-project AI engineering portfolio.
 
@@ -131,6 +141,8 @@ def create_app(
                 span.set_attribute("gateway.upstream_outcome", outcome)
 
         response.headers["X-Request-ID"] = request_id
+        for header_name, header_value in SECURITY_HEADERS.items():
+            response.headers.setdefault(header_name, header_value)
         request.app.state.metrics.record(response.status_code, upstream_outcome=outcome)
         request.app.state.journal.record(
             request_id=request_id,

@@ -47,8 +47,15 @@ never forwards its own `X-API-Key`; it forwards or mints `X-Request-ID`.
 PROXY_RESPONSES: Final[dict[int | str, Any]] = {
     200: {
         "description": (
-            "The upstream answered. Status code, body, and content type are the upstream's; "
+            "The upstream answered successfully. Body and content type are the upstream's; "
             "the gateway adds X-Request-ID."
+        ),
+        "content": {"application/json": {}},
+    },
+    "default": {
+        "description": (
+            "Any other upstream status is forwarded as-is (body and Content-Type preserved). "
+            "Gateway-generated failures use the typed envelope documented under 401-503."
         ),
         "content": {"application/json": {}},
     },

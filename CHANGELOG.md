@@ -6,6 +6,30 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-08-14
+
+### Added
+
+- Edge hygiene headers on every response: `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`.
+- Proxy contract tests against committed sibling HTTP fixtures (`tests/fixtures/siblings/`) via
+  `respx` — P2 research done/refused, P3 tasks done, P4 code ask + symbols. CI never calls Vercel.
+- Empty-URL coverage for every proxy prefix (`rag`, `research`, `tasks`, `code`) as typed
+  `503 upstream_unconfigured`; transport failures remain typed `502`; sibling application 5xx
+  bodies pass through with `X-Request-ID`.
+- Redis client connect/command timeouts (0.5s) so a hung store fails open; port taken from URL.
+- Journal `snapshot()` under one lock; explicit test that the published `dev-local` fixture key
+  never appears raw in `/v1/platform/journal`.
+- Upstream URL validation requires a hostname (rejects `http://`, `http://:8000`).
+- [docs/PREVIEW-UPSTREAMS.md](docs/PREVIEW-UPSTREAMS.md) captain-only preview recipe; production
+  env stays empty ([ADR-0004](docs/adr/0004-production-env-stays-empty.md)).
+
+### Changed
+
+- OpenAPI 429 description is backend-neutral and points at `/metrics` `rate_limiter.scope`.
+- Proxy OpenAPI documents a `default` response for forwarded upstream statuses.
+- Status console lede states this deployment does not host the four portfolio systems.
+
 ## [0.2.0] - 2026-08-14
 
 ### Added
@@ -54,6 +78,7 @@ All notable changes to this project are documented in this file. The format foll
 - Gateway-only Dockerfile, optional-profile Compose topology, architecture, ADR, and SHIP runbook.
 - Offline CI with Ruff, strict mypy, and pytest; no upstream or provider credential required.
 
-[Unreleased]: https://github.com/pabloalvarez99/ai-platform/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/pabloalvarez99/ai-platform/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/pabloalvarez99/ai-platform/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/pabloalvarez99/ai-platform/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pabloalvarez99/ai-platform/releases/tag/v0.1.0

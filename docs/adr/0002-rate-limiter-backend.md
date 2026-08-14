@@ -67,7 +67,9 @@ Two deliberate properties:
 - **It fails open.** If Redis is unreachable, the request is allowed and
   `unavailable_total` counts it. A limiter that refuses traffic when its bookkeeping store is
   down converts a dependency outage into a full outage. Fail-open is only defensible if the
-  failure is visible, which is what the counter is for.
+  failure is visible, which is what the counter is for. The Redis client is constructed with
+  0.5s connect and command timeouts so a hung store reaches that path instead of holding the
+  request open; the port is taken from the URL (default 6379).
 
 Redis is an extra (`pip install -e ".[redis]"`), never installed by CI, and imported only inside
 `build_rate_limiter` when a URL is set.

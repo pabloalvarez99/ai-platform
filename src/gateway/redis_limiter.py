@@ -28,6 +28,11 @@ from typing import Any, Final, Protocol
 from gateway.ratelimit import LimiterDescription, RateLimitDecision, parse_spec
 
 KEY_PREFIX: Final[str] = "gw:rl:"
+# Bound every Redis hop so a stalled store fails open instead of holding a request open.
+# Connect and command timeouts are separate: a reachable host that never answers a command is
+# the same availability problem as an unreachable one.
+REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS: Final[float] = 0.5
+REDIS_SOCKET_TIMEOUT_SECONDS: Final[float] = 0.5
 
 # One round trip, one atomic decision. INCR then a separate EXPIRE would leak a key with no TTL
 # whenever the process dies between the two, and a key with no TTL locks its caller out forever.
@@ -83,7 +88,14 @@ class RedisLimiter:
                 'Install it with: pip install -e ".[redis]"'
             ) from exc
         limit, window_seconds = parse_spec(spec)
-        client: AsyncRedisClient = Redis.from_url(url, decode_responses=False)
+        # Explicit port comes from the URL (default 6379). Timeouts are not optional: without
+        # them a hung Redis turns every /v1/* into a wait, which defeats fail-open.
+        client: AsyncRedisClient = Redis.from_url(
+            url,
+            decode_responses=False,
+            socket_connect_timeout=REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS,
+            socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+        )
         return cls(client, limit, window_seconds)
 
     async def consume(self, identity: str) -> RateLimitDecision:

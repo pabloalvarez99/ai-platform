@@ -1,0 +1,60 @@
+{
+  "trace_schema": 1,
+  "status": "done",
+  "stop_reason": "writer_final",
+  "result": "The task asks for summarize free path. This answer was composed by the Writer specialist.",
+  "result_author": "writer",
+  "agents_involved": [
+    "orchestrator",
+    "research",
+    "critic",
+    "writer"
+  ],
+  "trace": [
+    {
+      "sequence": 0,
+      "event": "task_started",
+      "ts_offset_ms": 0,
+      "actor": "orchestrator",
+      "payload": {
+        "max_handoffs": 8,
+        "max_research_retries": 2,
+        "provider": "fake",
+        "billed_usd": 0.0,
+        "seed": 1
+      }
+    },
+    {
+      "sequence": 1,
+      "event": "handoff",
+      "ts_offset_ms": 1,
+      "actor": "orchestrator",
+      "payload": {
+        "recipient": "research",
+        "attempt": 0,
+        "handoff_number": 1
+      }
+    },
+    {
+      "sequence": 2,
+      "event": "agent_output",
+      "ts_offset_ms": 2,
+      "actor": "research",
+      "payload": {
+        "kind": "handoff",
+        "recipient": "critic"
+      }
+    },
+    {
+      "sequence": 3,
+      "event": "decision",
+      "ts_offset_ms": 3,
+      "actor": "orchestrator",
+      "payload": {
+        "action": "route",
+        "recipient": "critic",
+        "research_retries": 0
+      }
+    }
+  ]
+}

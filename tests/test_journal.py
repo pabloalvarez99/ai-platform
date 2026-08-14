@@ -46,6 +46,27 @@ def test_journal_never_stores_the_supplied_api_key() -> None:
     assert any(key_id.startswith("k_") for key_id in key_ids)
 
 
+def test_journal_never_contains_the_published_fixture_key() -> None:
+    """dev-local is printed in the README; the journal still stores only key_id digests."""
+
+    client = TestClient(create_app(Settings()))
+    client.get("/health")
+    client.get("/v1/platform/status", headers=AUTH)
+    client.get("/v1/rag/query", headers=AUTH)
+
+    response = client.get("/v1/platform/journal", headers=AUTH)
+    payload = response.text
+
+    assert response.status_code == 200
+    assert "dev-local" not in payload
+    assert "X-API-Key" not in payload
+    for entry in response.json()["entries"]:
+        assert entry["key_id"] != "dev-local"
+        assert "dev-local" not in entry["key_id"]
+        if entry["path"] != "/health":
+            assert entry["key_id"].startswith("k_")
+
+
 def test_key_id_is_stable_within_a_process_and_not_across_them() -> None:
     first = RequestJournal(4)
     second = RequestJournal(4)
