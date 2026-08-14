@@ -8,6 +8,7 @@ Publishes n, p50, p95, and an explicit single-isolate honesty label.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import statistics
 import time
@@ -27,10 +28,8 @@ def timed_get(url: str, timeout: float = 15.0) -> tuple[int, float]:
             response.read()
     except urllib.error.HTTPError as exc:
         status = int(exc.code)
-        try:
+        with contextlib.suppress(Exception):
             exc.read()
-        except Exception:  # noqa: BLE001 — drain best-effort
-            pass
     latency_ms = (time.perf_counter() - started) * 1000.0
     return status, latency_ms
 
@@ -132,7 +131,8 @@ def main() -> int:
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(artifact, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({k: artifact[k] for k in ("host", "total_requests", "p50_ms", "p95_ms", "honesty_label", "targets")}, indent=2))
+    summary_keys = ("host", "total_requests", "p50_ms", "p95_ms", "honesty_label", "targets")
+    print(json.dumps({k: artifact[k] for k in summary_keys}, indent=2))
     print(f"wrote {args.out}")
     failed = any(t["ok"] != t["n"] for t in summary_targets)
     return 1 if failed else 0
