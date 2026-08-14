@@ -1,5 +1,6 @@
 """FastAPI entry point for the AI Platform gateway."""
 
+import logging
 from collections.abc import Awaitable, Callable
 from uuid import uuid4
 
@@ -10,11 +11,14 @@ from starlette.responses import Response
 
 from gateway import __version__
 from gateway.errors import GatewayError
+from gateway.guardrails import redact_request_metadata
 from gateway.proxy import router as proxy_router
 from gateway.ratelimit import FixedWindowRateLimiter
 from gateway.settings import Settings, get_settings
 from gateway.status import PACKAGE_ROOT
 from gateway.status import router as status_router
+
+request_logger = logging.getLogger("gateway.request")
 
 
 def create_app(
@@ -54,6 +58,9 @@ def create_app(
     ) -> Response:
         request_id = request.headers.get("x-request-id") or str(uuid4())
         request.state.request_id = request_id
+        request_logger.info(
+            "gateway_request", extra={"request_metadata": redact_request_metadata(request)}
+        )
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
         return response

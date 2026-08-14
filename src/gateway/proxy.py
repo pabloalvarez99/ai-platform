@@ -1,16 +1,15 @@
 """Prefix routing and bounded upstream forwarding."""
 
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Final
 
 import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
+from gateway.guardrails import read_guarded_body
 from gateway.ratelimit import enforce_rate_limit
 from gateway.settings import Settings
-
-ServiceName = Literal["rag", "research", "tasks", "code"]
 
 
 @dataclass(frozen=True)
@@ -67,6 +66,7 @@ async def proxy_request(request: Request, service: str, path: str = "") -> Respo
 
     request_id = str(request.state.request_id)
     settings: Settings = request.app.state.settings
+    body = await read_guarded_body(request, settings)
     target_url = upstream_url(settings, service, path)
     if target_url is None:
         return error_response(
@@ -93,7 +93,7 @@ async def proxy_request(request: Request, service: str, path: str = "") -> Respo
                 request.method,
                 target_url,
                 params=request.query_params,
-                content=await request.body(),
+                content=body,
                 headers=headers,
             )
     except httpx.HTTPError:
