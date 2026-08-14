@@ -51,6 +51,12 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
+[tool.ruff.lint.per-file-ignores]
+# The Vercel entrypoints have to extend sys.path with src/ before the gateway package
+# is importable, so their import of it cannot sit at the top of the file.
+"main.py" = ["E402"]
+"api/index.py" = ["E402"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
