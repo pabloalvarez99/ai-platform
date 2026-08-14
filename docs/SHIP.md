@@ -81,17 +81,18 @@ Invoke-RestMethod https://pax-ai-gateway.vercel.app/v1/platform/status `
 
 ### What serverless changes about the numbers
 
-Read `/metrics` and the rate limiter as per-isolate, not per-deployment. Vercel runs the
-gateway as Python functions, and each concurrent isolate gets its own process memory: its own
-counters and its own token bucket. There is no Redis or shared store behind either, so the
-advertised limit is enforced *per isolate*, and a client spread across several warm isolates can
-legitimately exceed it in aggregate; likewise `/metrics` reports one isolate's slice of traffic,
-not a fleet total. Isolates are also recycled, so counters reset without warning and a request
-that lands on a cold one pays a cold start — first-byte latency of a few hundred milliseconds up
-to a couple of seconds, on top of the usual response time. This is the honest shape of the free
-path, not a defect: a shared limiter and durable counters need a backing store the free tier does
-not include. Same caveat as everywhere else on this page — the hosted deployment is **P5 only**
-and never runs P1–P4.
+Read `/metrics`, the request journal, and the rate limiter as per-function-instance, not
+per-deployment. Vercel runs the gateway as Python functions, and the limiter is a fixed-window
+counter held in that function instance's process memory — not a token bucket, and not backed by
+Redis or any shared store. Under Fluid Compute several concurrent invocations can share one
+instance and therefore one set of counters, while a client spread across several warm instances
+can legitimately exceed the advertised limit in aggregate. `/metrics` and `/v1/platform/journal`
+have the same scope: one instance's slice of traffic, not a fleet total. Instances are recycled,
+so all three reset without warning, and a request that lands on a cold one pays a cold start —
+first-byte latency of a few hundred milliseconds up to a couple of seconds, on top of the usual
+response time. This is the honest shape of the free path, not a defect: a shared limiter and
+durable counters need a backing store the free tier does not include. Same caveat as everywhere
+else on this page — the hosted deployment is **P5 only** and never runs P1–P4.
 
 ### Deploys come from git
 
@@ -110,6 +111,24 @@ Pass the repository URL explicitly, as above. The bare `vercel git connect` infe
 the local `.git` **directory** and fails inside a `git worktree`, where `.git` is a file pointing at
 the parent checkout: `Error: No local Git repository found`. Confirm the link with
 `GET /v9/projects/<projectId>` — `vercel project inspect` does not print it.
+
+Connecting the repository does not by itself decide which branch is production. Set that in the
+dashboard: **Project Settings → Environments → Production → Branch Tracking → `main`**, then save.
+The CLI has no flag for it. Verify the setting rather than assuming it:
+
+```powershell
+# link.gitBranch is the production branch; look for "main"
+vercel api "/v9/projects/pax-ai-gateway" | ConvertFrom-Json |
+  Select-Object -ExpandProperty link | Select-Object type, org, repo, gitBranch
+```
+
+An end-to-end check is cheaper still: push a commit to `main`, then confirm the newest deployment
+is `production` and not `preview`.
+
+```powershell
+vercel ls pax-ai-gateway --scope pablo-figueroas-projects-015bb2fb
+curl -s https://pax-ai-gateway.vercel.app/health
+```
 
 The hosted app would run **P5 only**. It does not run, deploy, or proxy to P1–P4, so its console
 shows four `unconfigured` services and every `/v1/{rag,research,tasks,code}` call returns the

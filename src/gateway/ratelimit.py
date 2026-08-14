@@ -11,7 +11,7 @@ from typing import Final
 from fastapi import Depends, Request
 
 from gateway.auth import require_api_key
-from gateway.errors import GatewayError
+from gateway.errors import rate_limited
 
 _RATE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^\s*(?P<limit>[1-9]\d*)\s*/\s*(?P<unit>second|minute|hour|sec|min|hr|s|m|h)\s*$",
@@ -95,10 +95,5 @@ async def enforce_rate_limit(request: Request, api_key: str = Depends(require_ap
     limiter: FixedWindowRateLimiter = request.app.state.rate_limiter
     decision = limiter.consume(api_key)
     if not decision.allowed:
-        raise GatewayError(
-            status_code=429,
-            error="The API key exceeded its configured request rate.",
-            error_type="rate_limited",
-            headers={"Retry-After": str(decision.retry_after)},
-        )
+        raise rate_limited(decision.retry_after)
     return api_key

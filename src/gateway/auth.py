@@ -4,7 +4,7 @@ import hmac
 
 from fastapi import Request
 
-from gateway.errors import GatewayError
+from gateway.errors import unauthorized
 from gateway.settings import Settings
 
 
@@ -20,10 +20,5 @@ async def require_api_key(request: Request) -> str:
     supplied = request.headers.get("x-api-key", "")
     keys = configured_api_keys(request.app.state.settings)
     if not supplied or not any(hmac.compare_digest(supplied, key) for key in keys):
-        raise GatewayError(
-            status_code=401,
-            error="A valid X-API-Key header is required.",
-            error_type="unauthorized",
-            headers={"WWW-Authenticate": "APIKey"},
-        )
+        raise unauthorized()
     return supplied

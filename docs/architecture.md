@@ -63,6 +63,37 @@ deliberately not Prometheus, not persistent, and not per-key: a single free-tier
 honestly offer a scrape target that survives a restart, and per-key series would leak which keys
 exist. Aggregate counts are the largest claim this deployment can support.
 
+`/v1/platform/journal` sits one level below the counters and answers the other question an
+operator asks: not "how many", but "which ones". `gateway.journal.RequestJournal` is a
+`deque(maxlen=capacity)` behind the same lock discipline, appended from the same middleware after
+the response is produced — so a journal read never contains itself, and the ordering of an entry
+is the ordering of a completed response, not of a started request.
+
+Two boundaries define it. The first is identity: the journal stores `key_id`, a SHA-256 digest of
+the supplied key salted with a value generated at process start. A truncated digest of a
+low-entropy key would otherwise be trivially reversible, and an unsalted one would let two
+deployments correlate the same caller; the per-process salt makes the column a correlation handle
+inside one process and nothing more. It is never exposed, and the raw key never leaves the header.
+The second is retention: the buffer holds `GATEWAY_JOURNAL_CAPACITY` entries in one process's
+memory, so the response states `capacity`, `recorded_total`, and `dropped_total` rather than
+implying completeness. An audit log needs durable storage and a retention policy; this is neither,
+and it says so in its own payload.
+
+Keying the route is not about the data being sensitive — it names no key and no upstream — but
+about the shape: an unauthenticated endpoint that lists recent traffic is a free reconnaissance
+surface, and `/health` plus `/metrics` already cover what an anonymous monitor legitimately needs.
+
+## Contract boundary
+
+The OpenAPI document is generated, not hand-maintained, but the *failure* half of it is easy to
+let rot: examples are strings, and strings do not fail tests. `gateway.errors.ERROR_CATALOG` is
+therefore the single place pairing a status code with its `error_type` and a representative
+message. The raise sites (`unauthorized()`, `rate_limited()`, `payload_too_large()`,
+`unsupported_media_type()`) and the published examples both read from it, and `tests/test_errors.py`
+drives a real request per code and asserts the served `error_type` still equals the documented one.
+A code path that changes its type without changing the catalog fails; a catalog edited without a
+matching implementation fails too.
+
 ## Scaling boundary
 
 The local fixed-window limiter is honest portfolio infrastructure: thread-safe within one Python

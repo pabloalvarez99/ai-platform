@@ -8,6 +8,22 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- In-process request journal and `GET /v1/platform/journal` (key required). Each entry records
+  `request_id`, `method`, `path`, `status`, `key_id`, `upstream`, `latency_ms`, and `ts_offset`.
+  `key_id` is a digest of the supplied key salted per process, so the raw key is never stored and
+  the identifier is not comparable across restarts or instances. The buffer holds
+  `GATEWAY_JOURNAL_CAPACITY` entries (default 200) and the payload reports `recorded_total` and
+  `dropped_total`; `?limit=N` narrows the window and `?download=true` returns a file attachment.
+- `GATEWAY_JOURNAL_CAPACITY` setting.
+- Complete OpenAPI: every public route — `/`, `/health`, `/metrics`, `/v1/platform/status`,
+  `/v1/platform/journal`, and both proxy paths — now carries a summary, a description, and a
+  response model, with documented examples for the typed 401, 404, 413, 415, 429, 502, and 503
+  failures. 429 documents its `Retry-After` header.
+- `ERROR_CATALOG` in `gateway.errors` as the single source for the status-code-to-`error_type`
+  pairing, plus `tests/test_errors.py`, which drives real requests and asserts the published
+  examples still match what the gateway serves.
+- `tests/test_openapi.py` pinning route coverage, per-operation summaries, unique operation ids,
+  and the documented failure examples.
 - Series navigation badges (P1–P5) and `docs/CASESTUDY.md`.
 - `scripts/capture_ui.py` and the regenerated free-path status console captures in
   `docs/assets/`.
@@ -28,6 +44,17 @@ All notable changes to this project are documented in this file. The format foll
 - The opt-in E2E port probe keeps its loopback socket bound until the 502 assertion finishes, so
   another process cannot claim the port mid-test, and the per-prefix routing assertion now also
   rejects 413, 415, and 429 as "the gateway answered, the upstream never saw it".
+- The proxy registers one route per HTTP method instead of one route answering six. FastAPI
+  derives an operation id per route, so the previous shape published the same `operationId` for
+  all six methods and any generated client collided on it. Operation ids are now spelled out
+  (`proxy_service_get`, `proxy_path_post`, …) rather than inferred from set iteration order.
+- README and `docs/SHIP.md` describe the limiter as an in-memory **fixed-window** counter scoped
+  to one Vercel **function instance** — not a token bucket, and not per-isolate. Under Fluid
+  Compute concurrent invocations can share an instance and therefore share its window. The same
+  scope now explicitly covers `/metrics` and the journal.
+- `docs/SHIP.md` adds the missing production-branch step: `vercel git connect` links the
+  repository but does not set the production branch, which is configured under Project Settings →
+  Environments → Production → Branch Tracking and verified through `link.gitBranch`.
 
 ## [0.1.0] - 2026-08-14
 

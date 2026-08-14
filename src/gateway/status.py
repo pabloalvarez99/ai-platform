@@ -8,9 +8,10 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from gateway import __version__
+from gateway.errors import error_responses
 from gateway.ratelimit import enforce_rate_limit
 from gateway.settings import Settings
 
@@ -31,7 +32,35 @@ class PlatformStatus(BaseModel):
     """Public operational view without upstream response details."""
 
     version: str
-    services: dict[str, ServiceCondition]
+    services: dict[str, ServiceCondition] = Field(
+        description=(
+            "Condition per portfolio service. 'unconfigured' means no URL is set for it and "
+            "nothing was probed — the expected free-path answer, not a failure."
+        ),
+        examples=[
+            {
+                "rag": "unconfigured",
+                "research": "unconfigured",
+                "mao": "unconfigured",
+                "repomind": "unconfigured",
+                "gateway": "up",
+            }
+        ],
+    )
+
+
+STATUS_DESCRIPTION: Final[str] = """
+Probe every configured upstream `/health` concurrently and report one bounded snapshot.
+
+Three conditions, and the difference matters:
+
+- `up` — the upstream answered a successful status within `GATEWAY_UPSTREAM_TIMEOUT_SECONDS`.
+- `down` — a URL is configured but the probe failed or answered unsuccessfully.
+- `unconfigured` — no URL is set, so nothing was probed. This is the free-path default and is
+  not an error state.
+
+Upstream response bodies are never surfaced here; only the condition is.
+"""
 
 
 async def _probe(client: httpx.AsyncClient, base_url: str, request_id: str) -> ServiceCondition:
@@ -72,6 +101,9 @@ async def collect_status(settings: Settings, request_id: str) -> PlatformStatus:
     "/v1/platform/status",
     response_model=PlatformStatus,
     tags=["operations"],
+    summary="Aggregated condition of every portfolio service",
+    description=STATUS_DESCRIPTION,
+    responses=error_responses(401, 429),
     dependencies=[Depends(enforce_rate_limit)],
 )
 async def platform_status(request: Request) -> PlatformStatus:
@@ -80,7 +112,17 @@ async def platform_status(request: Request) -> PlatformStatus:
     return await collect_status(request.app.state.settings, str(request.state.request_id))
 
 
-@router.get("/", response_class=HTMLResponse, include_in_schema=False)
+@router.get(
+    "/",
+    response_class=HTMLResponse,
+    tags=["operations"],
+    summary="Read-only operator console",
+    description=(
+        "Server-rendered HTML view of the same snapshot `/v1/platform/status` returns. Open, "
+        "read-only, and it takes no action on any service."
+    ),
+    responses={200: {"description": "The console page.", "content": {"text/html": {}}}},
+)
 async def console(request: Request) -> HTMLResponse:
     """Render the open, read-only operator console."""
 

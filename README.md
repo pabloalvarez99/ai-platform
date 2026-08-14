@@ -19,6 +19,31 @@ AI Platform is the operations edge for a five-project AI engineering portfolio. 
 gateway adds API-key authentication, per-key rate limits, request IDs, bounded prefix proxying,
 guardrails, and a status console without bundling or requiring any upstream service.
 
+## Try the hosted gateway — one block, no install
+
+```bash
+curl -s https://pax-ai-gateway.vercel.app/health
+curl -s https://pax-ai-gateway.vercel.app/metrics
+curl -s https://pax-ai-gateway.vercel.app/v1/platform/status          # 401, no key
+curl -s -H "X-API-Key: dev-local" https://pax-ai-gateway.vercel.app/v1/platform/status
+curl -s -H "X-API-Key: dev-local" "https://pax-ai-gateway.vercel.app/v1/platform/journal?limit=5"
+curl -s -H "X-API-Key: dev-local" https://pax-ai-gateway.vercel.app/v1/rag/query   # 503, unconfigured
+curl -s https://pax-ai-gateway.vercel.app/openapi.json
+```
+
+The status path is `/v1/platform/status` — there is no `/v1/status`. The four upstreams are
+deliberately empty on the public host, so the status snapshot reports four `unconfigured`
+services and every `/v1/{rag,research,tasks,code}` call answers with the typed
+`503 upstream_unconfigured`. That is the free path working as designed, not an outage.
+
+`dev-local` is a **published fixture, not a credential**. It is printed in this README, in the
+OpenAPI document, and in the deployment's own environment on purpose: the hosted gateway proxies
+to nothing, so the key gates a demo, not access to data. Anything beyond a demo replaces
+`GATEWAY_API_KEYS` from a secret store.
+
+Interactive contract: [`/docs`](https://pax-ai-gateway.vercel.app/docs) ·
+[`/openapi.json`](https://pax-ai-gateway.vercel.app/openapi.json).
+
 ## Try free — gateway only
 
 ```powershell
@@ -64,18 +89,22 @@ secret store in any non-demo deployment.
 | M8 · status console capture | LIVE | [free-path PNG](docs/assets/ui-status-unconfigured.png) rebuilt by `scripts/capture_ui.py` |
 | M9 · live portfolio E2E | LIVE (opt-in) | `pytest -m e2e`, skipped unless `RUN_PORTFOLIO_E2E=1` and four URLs are set |
 | M10 · open `/metrics` | LIVE | per-process request, status-class, 401, and 429 counters |
+| M11 · request journal | LIVE | keyed `/v1/platform/journal`, salted `key_id`, ring-buffer and drop tests |
+| M12 · complete OpenAPI | LIVE | every public route documented; typed 401/404/413/415/429/502/503 examples asserted against live responses |
 | Hosted free-path gateway | **LIVE** | [pax-ai-gateway.vercel.app](https://pax-ai-gateway.vercel.app) — Vercel, empty upstreams, `X-API-Key: dev-local`. Does **not** run P1–P4. |
 
 LIVE means the gateway behavior is implemented and tested. It does **not** mean this repository
 runs P1–P4, carries production traffic, or proves that combining the systems improves answer
 quality.
 
-The hosted deployment is serverless, and that changes how two numbers should be read. Rate limits
-and `/metrics` counters live in the memory of a single Vercel isolate — there is no Redis or other
-shared store — so the limit is enforced per isolate rather than per deployment, and a client spread
-across several warm isolates can exceed it in aggregate while `/metrics` reports only one isolate's
-slice of traffic. Isolates are recycled, so those counters reset without warning and a request that
-lands on a cold one pays a cold start of a few hundred milliseconds up to a couple of seconds. The
+The hosted deployment is serverless, and that changes how its numbers should be read. The
+fixed-window rate limiter, the `/metrics` counters, and the request journal all live in the memory
+of one Vercel function instance — there is no Redis or other shared store — so the limit is
+enforced per instance rather than per deployment, concurrent invocations that share an instance
+share its window, and a client spread across several warm instances can exceed the advertised
+limit in aggregate while `/metrics` and the journal report only that one instance's slice of
+traffic. Instances are recycled, so all of it resets without warning and a request that lands on a
+cold one pays a cold start of a few hundred milliseconds up to a couple of seconds. The
 hosted gateway still runs **P5 only** and never runs P1–P4. Pushes to `main` deploy it
 automatically; see [SHIP](docs/SHIP.md) for the connection and the verification curls.
 
@@ -90,12 +119,33 @@ All `/v1/*` routes, including status, require `X-API-Key`. `/`, `/health`, and `
 | `/v1/tasks` | `MAO_URL` | `/v1/tasks` |
 | `/v1/code/ask` | `REPOMIND_URL` | `/v1/code/ask` |
 | `/v1/platform/status` | all four, optional | probes each configured `/health` |
+| `/v1/platform/journal` | — | keyed; last N requests this process served; no upstream call |
 | `/metrics` | — | open, in-process counters; no upstream call |
+| `/openapi.json`, `/docs` | — | open; every route above, with typed 401/413/415/429/502/503 |
 
 `/metrics` returns JSON: uptime, `http_requests_total`, counts per status class, and separate
 `unauthorized_total` / `rate_limited_total`. It is open for the same reason `/health` is — the
 numbers are aggregates for one process, name no key and no upstream, and gating them would mean
 handing out one more secret. Counters live in memory and reset when the process restarts.
+
+### Request journal
+
+`GET /v1/platform/journal` returns the last requests this gateway process served, newest first:
+`request_id`, `method`, `path`, `status`, `key_id`, `upstream`, `latency_ms`, and `ts_offset`.
+Add `?limit=N` to narrow the window and `?download=true` to receive the same JSON as a file.
+
+```json
+{"request_id":"…","method":"GET","path":"/v1/rag/query","status":503,
+ "key_id":"k_9f2c1d0a7b34","upstream":"rag","latency_ms":1.42,"ts_offset":12.8}
+```
+
+`key_id` is a digest of the supplied key salted with a value generated when the process starts.
+The raw key is never stored, logged, or returned, and the identifier is deliberately not
+comparable across restarts or instances — it groups a burst by caller inside one process and
+nothing more. The journal is a ring buffer of `GATEWAY_JOURNAL_CAPACITY` entries in that same
+process: `dropped_total` reports what it already evicted, both numbers reset when the process
+does, and a request never appears in its own response because entries are recorded after the
+response is produced. It answers "what did this instance just serve"; it is not an audit log.
 
 The gateway preserves query parameters and JSON bodies, strips its own `X-API-Key`, and forwards
 `X-Request-ID` (or creates one). Unset upstreams fail immediately with typed 503; configured but
@@ -143,6 +193,7 @@ The upstream repositories remain independent and optional:
 | `GATEWAY_RATE_LIMIT` | `30/min` | fixed-window limit per API key |
 | `GATEWAY_MAX_BODY_BYTES` | `1048576` | maximum proxied request body |
 | `GATEWAY_UPSTREAM_TIMEOUT_SECONDS` | `1.0` | proxy and health-probe timeout |
+| `GATEWAY_JOURNAL_CAPACITY` | `200` | requests retained by the in-process journal |
 | four `*_URL` variables | empty | opt in to each upstream |
 
 The limiter is intentionally process-local: it is deterministic and dependency-free for the

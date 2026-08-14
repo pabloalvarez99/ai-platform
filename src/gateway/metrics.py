@@ -9,6 +9,22 @@ import time
 from dataclasses import dataclass, field
 from threading import Lock
 
+from pydantic import BaseModel, Field
+
+
+class MetricsSnapshot(BaseModel):
+    """The counters ``/metrics`` publishes for one gateway process."""
+
+    version: str
+    service: str
+    uptime_seconds: float = Field(description="Seconds since this process started serving.")
+    http_requests_total: int = Field(description="Responses produced by this process.")
+    http_requests_by_status_class: dict[str, int] = Field(
+        description="Response counts keyed by status class, such as '2xx'."
+    )
+    unauthorized_total: int = Field(description="Responses that were refused with 401.")
+    rate_limited_total: int = Field(description="Responses that were refused with 429.")
+
 
 @dataclass
 class MetricsRegistry:
