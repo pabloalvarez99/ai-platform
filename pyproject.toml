@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ai-platform-gateway"
-version = "0.1.0"
+version = "0.2.0"
 description = "A free-path platform gateway for a production-shaped AI engineering portfolio."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -25,6 +25,14 @@ dev = [
   "pytest-asyncio>=0.25,<1",
   "respx>=0.22,<1",
   "ruff>=0.9,<1",
+]
+otel = [
+  # Only needed by GATEWAY_OTEL=1. CI and the public host do not install it.
+  "opentelemetry-sdk>=1.30,<2",
+]
+redis = [
+  # Only needed by GATEWAY_REDIS_URL deployments. CI and the public host do not install it.
+  "redis>=5.2,<7",
 ]
 docs = [
   # Pinned exactly: the checked-in console PNGs are byte-stable only for this
@@ -61,6 +69,13 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 python_version = "3.12"
 strict = true
 files = ["src/gateway"]
+
+# Both optional extras are deliberately absent from CI, so their imports are unresolvable here
+# by design. Each is narrowed to a local protocol at the boundary (AsyncRedisClient, Span), so
+# nothing downstream of those imports is untyped.
+[[tool.mypy.overrides]]
+module = ["redis.*", "opentelemetry.*"]
+ignore_missing_imports = true
 
 [tool.vercel]
 entrypoint = "gateway.main:app"

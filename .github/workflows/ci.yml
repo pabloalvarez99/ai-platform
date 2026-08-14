@@ -14,6 +14,11 @@ jobs:
     env:
       OPENAI_API_KEY: ""
       COHERE_API_KEY: ""
+      # CI runs the in-memory limiter on purpose: no service container, no extra install.
+      # The Redis decision logic is still covered here through a stub client; only the
+      # "does a real server agree" test is skipped. See docs/adr/0002-rate-limiter-backend.md.
+      GATEWAY_REDIS_URL: ""
+      REDIS_URL: ""
       PRODUCTION_RAG_URL: ""
       AGENTIC_RAG_URL: ""
       MAO_URL: ""

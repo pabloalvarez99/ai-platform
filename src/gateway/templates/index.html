@@ -20,19 +20,63 @@
           <h2 id="service-status-heading">Service status</h2>
           <span class="version">v{{ snapshot.version }}</span>
         </div>
+
+        <p class="summary">
+          {% if unconfigured_count == 0 %}
+          Every upstream is configured and was probed just now.
+          {% else %}
+          <strong>{{ unconfigured_count }} of {{ upstream_count }}</strong> upstreams are
+          unconfigured. This gateway is running on its own, which is the expected free path —
+          nothing here is failing.
+          {% endif %}
+        </p>
+
         <div class="table-wrap">
           <table>
             <caption class="sr-only">Current gateway and upstream service availability</caption>
-            <thead><tr><th scope="col">Service</th><th scope="col">State</th></tr></thead>
+            <thead>
+              <tr>
+                <th scope="col">Service</th>
+                <th scope="col">State</th>
+                <th scope="col">What that means</th>
+              </tr>
+            </thead>
             <tbody>
               {% for service, state in snapshot.services.items() %}
               <tr>
                 <th scope="row">{{ service }}</th>
                 <td><span class="badge badge-{{ state }}">{{ state }}</span></td>
+                <td class="meaning">
+                  {%- if service not in upstream_variables -%}
+                  Serving this page. Not probed over the network.
+                  {%- elif state == "unconfigured" -%}
+                  No URL set. Nothing was probed. Set
+                  <code>{{ upstream_variables[service] }}</code> to opt in.
+                  {%- elif state == "up" -%}
+                  Answered its health probe within the gateway timeout.
+                  {%- else -%}
+                  Configured, but the probe failed or answered unsuccessfully.
+                  {%- endif -%}
+                </td>
               </tr>
               {% endfor %}
             </tbody>
           </table>
+        </div>
+
+        <div class="legend">
+          <h3 class="sr-only">How to read these states</h3>
+          <p>
+            <span class="badge badge-up">up</span>
+            <span class="badge badge-down">down</span>
+            <span class="badge badge-unconfigured">unconfigured</span>
+          </p>
+          <p class="legend-note">
+            <code>unconfigured</code> is a configuration state, not an incident: this deployment
+            runs the gateway only and never bundles the four upstream systems. A missing URL is
+            answered immediately with a typed <code>503 upstream_unconfigured</code> — no probe,
+            no timeout, no retry. <code>down</code> is the state that means something is wrong.
+          </p>
         </div>
       </section>
 

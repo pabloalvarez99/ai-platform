@@ -19,6 +19,31 @@ AI Platform is the operations edge for a five-project AI engineering portfolio. 
 gateway adds API-key authentication, per-key rate limits, request IDs, bounded prefix proxying,
 guardrails, and a status console without bundling or requiring any upstream service.
 
+## Try the hosted gateway — one block, no install
+
+```bash
+curl -s https://pax-ai-gateway.vercel.app/health
+curl -s https://pax-ai-gateway.vercel.app/metrics
+curl -s https://pax-ai-gateway.vercel.app/v1/platform/status          # 401, no key
+curl -s -H "X-API-Key: dev-local" https://pax-ai-gateway.vercel.app/v1/platform/status
+curl -s -H "X-API-Key: dev-local" "https://pax-ai-gateway.vercel.app/v1/platform/journal?limit=5"
+curl -s -H "X-API-Key: dev-local" https://pax-ai-gateway.vercel.app/v1/rag/query   # 503, unconfigured
+curl -s https://pax-ai-gateway.vercel.app/openapi.json
+```
+
+The status path is `/v1/platform/status` — there is no `/v1/status`. The four upstreams are
+deliberately empty on the public host, so the status snapshot reports four `unconfigured`
+services and every `/v1/{rag,research,tasks,code}` call answers with the typed
+`503 upstream_unconfigured`. That is the free path working as designed, not an outage.
+
+`dev-local` is a **published fixture, not a credential**. It is printed in this README, in the
+OpenAPI document, and in the deployment's own environment on purpose: the hosted gateway proxies
+to nothing, so the key gates a demo, not access to data. Anything beyond a demo replaces
+`GATEWAY_API_KEYS` from a secret store.
+
+Interactive contract: [`/docs`](https://pax-ai-gateway.vercel.app/docs) ·
+[`/openapi.json`](https://pax-ai-gateway.vercel.app/openapi.json).
+
 ## Try free — gateway only
 
 ```powershell
@@ -64,18 +89,24 @@ secret store in any non-demo deployment.
 | M8 · status console capture | LIVE | [free-path PNG](docs/assets/ui-status-unconfigured.png) rebuilt by `scripts/capture_ui.py` |
 | M9 · live portfolio E2E | LIVE (opt-in) | `pytest -m e2e`, skipped unless `RUN_PORTFOLIO_E2E=1` and four URLs are set |
 | M10 · open `/metrics` | LIVE | per-process request, status-class, 401, and 429 counters |
-| Hosted free-path gateway | **LIVE** | [pax-ai-gateway.vercel.app](https://pax-ai-gateway.vercel.app) — Vercel, empty upstreams, `X-API-Key: dev-local`. Does **not** run P1–P4. |
+| M11 · request journal | LIVE | keyed `/v1/platform/journal`, salted `key_id`, ring-buffer and drop tests |
+| M12 · complete OpenAPI | LIVE | every public route documented; typed 401/404/413/415/429/502/503 examples asserted against live responses |
+| M13 · limiter protocol | LIVE | `RateLimiter` + memory default + optional Redis; [ADR-0002](docs/adr/0002-rate-limiter-backend.md); no global-429 claim on the public host |
+| M14 · OTel seam + optional upstreams | LIVE | `NullTracer` default; `GATEWAY_OTEL=1` console exporter; empty `*_URL` = unconfigured; [ADR-0003](docs/adr/0003-optional-upstreams.md) |
+| Hosted free-path gateway | **LIVE** | [pax-ai-gateway.vercel.app](https://pax-ai-gateway.vercel.app) — Vercel, empty upstreams, `X-API-Key: dev-local`. Does **not** run P1–P4. Fly remains **PLANNED**. |
 
 LIVE means the gateway behavior is implemented and tested. It does **not** mean this repository
 runs P1–P4, carries production traffic, or proves that combining the systems improves answer
 quality.
 
-The hosted deployment is serverless, and that changes how two numbers should be read. Rate limits
-and `/metrics` counters live in the memory of a single Vercel isolate — there is no Redis or other
-shared store — so the limit is enforced per isolate rather than per deployment, and a client spread
-across several warm isolates can exceed it in aggregate while `/metrics` reports only one isolate's
-slice of traffic. Isolates are recycled, so those counters reset without warning and a request that
-lands on a cold one pays a cold start of a few hundred milliseconds up to a couple of seconds. The
+The hosted deployment is serverless, and that changes how its numbers should be read. The
+fixed-window rate limiter, the `/metrics` counters, and the request journal all live in the memory
+of one Vercel function instance — there is no Redis or other shared store — so the limit is
+enforced per instance rather than per deployment, concurrent invocations that share an instance
+share its window, and a client spread across several warm instances can exceed the advertised
+limit in aggregate while `/metrics` and the journal report only that one instance's slice of
+traffic. Instances are recycled, so all of it resets without warning and a request that lands on a
+cold one pays a cold start of a few hundred milliseconds up to a couple of seconds. The
 hosted gateway still runs **P5 only** and never runs P1–P4. Pushes to `main` deploy it
 automatically; see [SHIP](docs/SHIP.md) for the connection and the verification curls.
 
@@ -90,12 +121,40 @@ All `/v1/*` routes, including status, require `X-API-Key`. `/`, `/health`, and `
 | `/v1/tasks` | `MAO_URL` | `/v1/tasks` |
 | `/v1/code/ask` | `REPOMIND_URL` | `/v1/code/ask` |
 | `/v1/platform/status` | all four, optional | probes each configured `/health` |
+| `/v1/platform/journal` | — | keyed; last N requests this process served; no upstream call |
 | `/metrics` | — | open, in-process counters; no upstream call |
+| `/openapi.json`, `/docs` | — | open; every route above, with typed 401/413/415/429/502/503 |
 
-`/metrics` returns JSON: uptime, `http_requests_total`, counts per status class, and separate
-`unauthorized_total` / `rate_limited_total`. It is open for the same reason `/health` is — the
-numbers are aggregates for one process, name no key and no upstream, and gating them would mean
-handing out one more secret. Counters live in memory and reset when the process restarts.
+`/metrics` returns JSON: uptime, `http_requests_total`, counts per status class, and counters
+named after the decision the edge made rather than the status code it produced —
+`auth_denied_total`, `rate_limited_total`, `upstream_unconfigured_total`, `upstream_ok_total`,
+`upstream_down_total`. The last two are the pair worth watching: a 503 from an empty URL is the
+free path behaving correctly, a 502 from a configured one is an incident, and a status class
+cannot tell them apart. It also publishes `rate_limiter` — backend, limit, window, and `scope` —
+so the reach of the limit is a fact in the payload rather than a claim in the docs.
+
+It is open for the same reason `/health` is: the numbers are aggregates for one process, name no
+key and no upstream, and gating them would mean handing out one more secret. Counters live in
+memory and reset when the process restarts.
+
+### Request journal
+
+`GET /v1/platform/journal` returns the last requests this gateway process served, newest first:
+`request_id`, `method`, `path`, `status`, `key_id`, `upstream`, `latency_ms`, and `ts_offset`.
+Add `?limit=N` to narrow the window and `?download=true` to receive the same JSON as a file.
+
+```json
+{"request_id":"…","method":"GET","path":"/v1/rag/query","status":503,
+ "key_id":"k_9f2c1d0a7b34","upstream":"rag","latency_ms":1.42,"ts_offset":12.8}
+```
+
+`key_id` is a digest of the supplied key salted with a value generated when the process starts.
+The raw key is never stored, logged, or returned, and the identifier is deliberately not
+comparable across restarts or instances — it groups a burst by caller inside one process and
+nothing more. The journal is a ring buffer of `GATEWAY_JOURNAL_CAPACITY` entries in that same
+process: `dropped_total` reports what it already evicted, both numbers reset when the process
+does, and a request never appears in its own response because entries are recorded after the
+response is produced. It answers "what did this instance just serve"; it is not an audit log.
 
 The gateway preserves query parameters and JSON bodies, strips its own `X-API-Key`, and forwards
 `X-Request-ID` (or creates one). Unset upstreams fail immediately with typed 503; configured but
@@ -143,15 +202,42 @@ The upstream repositories remain independent and optional:
 | `GATEWAY_RATE_LIMIT` | `30/min` | fixed-window limit per API key |
 | `GATEWAY_MAX_BODY_BYTES` | `1048576` | maximum proxied request body |
 | `GATEWAY_UPSTREAM_TIMEOUT_SECONDS` | `1.0` | proxy and health-probe timeout |
-| four `*_URL` variables | empty | opt in to each upstream |
+| `GATEWAY_JOURNAL_CAPACITY` | `200` | requests retained by the in-process journal |
+| `GATEWAY_REDIS_URL` | empty | opt in to the shared-window limiter; empty means in-memory |
+| `GATEWAY_OTEL` | false | opt in to the OpenTelemetry console exporter; default is `NullTracer` |
+| four `*_URL` variables | empty | opt in to each upstream; empty stays `unconfigured` ([ADR-0003](docs/adr/0003-optional-upstreams.md)) |
 
-The limiter is intentionally process-local: it is deterministic and dependency-free for the
-portfolio path, but counters are not shared across replicas. A distributed store remains PLANNED.
+Rate limiting sits behind a `RateLimiter` protocol with two implementations. `InMemoryLimiter` is
+the default and what the public host runs: a fixed window per key in one process's memory,
+deterministic and dependency-free. `RedisLimiter` is the multi-instance story — one atomic
+`INCR` + `PEXPIRE` Lua script so every instance shares one window — and it is used only when
+`GATEWAY_REDIS_URL` is set, from the optional extra:
+
+```powershell
+.\.venv\Scripts\python -m pip install -e ".[redis]"
+$env:GATEWAY_REDIS_URL="redis://127.0.0.1:6379/0"
+```
+
+CI runs the memory limiter and installs no Redis. The Redis decision logic is covered on every CI
+run through a stub client; the one test that needs a real server is skipped unless `REDIS_URL` is
+set. `/metrics` publishes which backend is live and its `scope`, so the reach of the limit is
+never something you have to take on trust.
+
+**The public deployment does not set `GATEWAY_REDIS_URL`**, so it does not enforce a
+deployment-wide 429 and does not claim to. Shipping the capability is not the same as running it.
+Reasoning in [ADR-0002](docs/adr/0002-rate-limiter-backend.md).
+
+Tracing is the same shape: call sites always open a span, the default `NullTracer` records
+nothing, and `GATEWAY_OTEL=1` with `pip install -e ".[otel]"` prints spans to the console. The
+public host leaves the flag off. Upstream URLs stay empty unless an operator sets them; the
+public Vercel project prefers empty over a greener screenshot
+([ADR-0003](docs/adr/0003-optional-upstreams.md)).
 
 ## Architecture and verification
 
 See [architecture](docs/architecture.md), the [case study](docs/CASESTUDY.md),
-[ADR-0001](docs/adr/0001-demo-key.md), and the [compose runbook](docs/SHIP.md).
+[ADR-0001](docs/adr/0001-demo-key.md), [ADR-0002](docs/adr/0002-rate-limiter-backend.md),
+[ADR-0003](docs/adr/0003-optional-upstreams.md), and the [compose runbook](docs/SHIP.md).
 
 ```powershell
 .\.venv\Scripts\python -m ruff check .

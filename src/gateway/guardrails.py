@@ -5,7 +5,7 @@ from typing import Final
 
 from fastapi import Request
 
-from gateway.errors import GatewayError
+from gateway.errors import payload_too_large, unsupported_media_type
 from gateway.settings import Settings
 
 _SENSITIVE_NAMES: Final[re.Pattern[str]] = re.compile(
@@ -61,27 +61,15 @@ async def read_guarded_body(request: Request, settings: Settings) -> bytes:
         except ValueError:
             declared_length = 0
         if declared_length > settings.gateway_max_body_bytes:
-            raise GatewayError(
-                status_code=413,
-                error="The request body exceeds the configured gateway limit.",
-                error_type="payload_too_large",
-            )
+            raise payload_too_large()
 
     body = await request.body()
     if len(body) > settings.gateway_max_body_bytes:
-        raise GatewayError(
-            status_code=413,
-            error="The request body exceeds the configured gateway limit.",
-            error_type="payload_too_large",
-        )
+        raise payload_too_large()
     if (
         body
         and request.method in _BODY_METHODS
         and not _is_json_content_type(request.headers.get("content-type", ""))
     ):
-        raise GatewayError(
-            status_code=415,
-            error="Gateway write requests require a JSON content type.",
-            error_type="unsupported_media_type",
-        )
+        raise unsupported_media_type()
     return body

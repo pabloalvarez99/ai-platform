@@ -1,17 +1,23 @@
-# SHIP — AI Platform v0.1.0
+# SHIP — AI Platform v0.2.0
 
 ## What CI proves
 
 - The gateway starts and `/health` is open.
-- `/metrics` is open and counts requests, status classes, 401s, and 429s per process.
+- `/metrics` is open and counts requests, status classes, decision counters
+  (`auth_denied`, `rate_limited`, `upstream_unconfigured`, `upstream_ok`, `upstream_down`),
+  the active rate-limiter backend/scope, and the active tracer name — all per process.
 - Every `/v1/*` surface is protected by the documented API-key fixture.
 - All four prefix rewrites work against mocked HTTP upstreams.
 - Unconfigured and down upstreams return typed 503/502 responses without hanging.
 - Request IDs reach upstream requests and client responses.
-- Per-key limits return typed 429 responses with `Retry-After`.
-- Aggregated status distinguishes `up`, `down`, and `unconfigured`.
+- Per-key limits return typed 429 responses with `Retry-After` (memory limiter in CI; Redis
+  tests skip unless `REDIS_URL` is set).
+- Aggregated status distinguishes `up`, `down`, and `unconfigured` as first-class states.
 - Body limits, JSON content types, and log redaction are enforced.
-- Ruff, strict mypy, and pytest run with provider keys and upstream URLs empty.
+- The request journal is keyed, caps at `GATEWAY_JOURNAL_CAPACITY`, and never stores raw keys.
+- OpenAPI documents every public route with typed failure examples that match live responses.
+- Ruff, strict mypy, and pytest run with provider keys and upstream URLs empty; OTel and Redis
+  extras are not installed in CI.
 
 CI does **not** prove that P1–P4 are deployed, that the optional compose profile works on every
 host, that traffic is production-grade, or that combining services improves AI quality. CI has
@@ -40,12 +46,13 @@ upstream at a local `/health` stub to show the `up` badge; no portfolio service 
 captures pin the viewport and the request id and print a SHA-256 digest for rerun comparison.
 
 Those digests are reproducible only against the pinned `playwright==1.62.0` and the Chromium
-build it installs; `[docs]` pins the exact version for that reason. Re-running the script on
-2026-08-14 with that pin reproduced the committed PNGs byte for byte:
+build it installs; `[docs]` pins the exact version for that reason. The console gained a summary
+line, a per-row explanation, and a state legend, so both captures were rebuilt on 2026-08-14
+under that pin:
 
 ```text
-a4219dc369a0dace5978dcde7ad8f25c577ce494655534b738628c6a839b9480  docs/assets/ui-status-unconfigured.png
-4c502d64661b98161b6a43baaa018c1b85e35c3c1e34d5c464a0cc5aa3365728  docs/assets/ui-status-partial.png
+1aae8a4af48c57b9ca5a18dbcfcdaf8393a9f1631e828ae9e460e0c2fd22d4d2  docs/assets/ui-status-unconfigured.png
+3aafe01a9c81e7feab9694e16e77bf8ad1ff9b64d875f6dc0d54bfcfef24f50b  docs/assets/ui-status-partial.png
 ```
 
 A digest change after a Playwright or Chromium upgrade is expected and means the PNGs need
@@ -69,8 +76,9 @@ This is the gateway alone on Vercel Functions (Python 3.12). Upstream URLs are e
 `dev-local` is a public fixture. Rate limits are **per instance**, not a global store —
 honest for serverless. It does **not** run P1–P4.
 
-`fly.toml` remains in the repo as an alternate Docker path. Fly create is still blocked on
-billing; Vercel is the live host.
+`fly.toml` remains in the repo as an alternate Docker path. Fly is still **PLANNED** (billing
+blocks `apps create`); Vercel is the live host. The public project leaves the four `*_URL`
+variables, `GATEWAY_REDIS_URL`, and `GATEWAY_OTEL` empty on purpose.
 
 ```powershell
 Invoke-RestMethod https://pax-ai-gateway.vercel.app/health
@@ -81,17 +89,18 @@ Invoke-RestMethod https://pax-ai-gateway.vercel.app/v1/platform/status `
 
 ### What serverless changes about the numbers
 
-Read `/metrics` and the rate limiter as per-isolate, not per-deployment. Vercel runs the
-gateway as Python functions, and each concurrent isolate gets its own process memory: its own
-counters and its own token bucket. There is no Redis or shared store behind either, so the
-advertised limit is enforced *per isolate*, and a client spread across several warm isolates can
-legitimately exceed it in aggregate; likewise `/metrics` reports one isolate's slice of traffic,
-not a fleet total. Isolates are also recycled, so counters reset without warning and a request
-that lands on a cold one pays a cold start — first-byte latency of a few hundred milliseconds up
-to a couple of seconds, on top of the usual response time. This is the honest shape of the free
-path, not a defect: a shared limiter and durable counters need a backing store the free tier does
-not include. Same caveat as everywhere else on this page — the hosted deployment is **P5 only**
-and never runs P1–P4.
+Read `/metrics`, the request journal, and the rate limiter as per-function-instance, not
+per-deployment. Vercel runs the gateway as Python functions, and the limiter is a fixed-window
+counter held in that function instance's process memory — not a token bucket, and not backed by
+Redis or any shared store. Under Fluid Compute several concurrent invocations can share one
+instance and therefore one set of counters, while a client spread across several warm instances
+can legitimately exceed the advertised limit in aggregate. `/metrics` and `/v1/platform/journal`
+have the same scope: one instance's slice of traffic, not a fleet total. Instances are recycled,
+so all three reset without warning, and a request that lands on a cold one pays a cold start —
+first-byte latency of a few hundred milliseconds up to a couple of seconds, on top of the usual
+response time. This is the honest shape of the free path, not a defect: a shared limiter and
+durable counters need a backing store the free tier does not include. Same caveat as everywhere
+else on this page — the hosted deployment is **P5 only** and never runs P1–P4.
 
 ### Deploys come from git
 
@@ -110,6 +119,24 @@ Pass the repository URL explicitly, as above. The bare `vercel git connect` infe
 the local `.git` **directory** and fails inside a `git worktree`, where `.git` is a file pointing at
 the parent checkout: `Error: No local Git repository found`. Confirm the link with
 `GET /v9/projects/<projectId>` — `vercel project inspect` does not print it.
+
+Connecting the repository does not by itself decide which branch is production. Set that in the
+dashboard: **Project Settings → Environments → Production → Branch Tracking → `main`**, then save.
+The CLI has no flag for it. Verify the setting rather than assuming it:
+
+```powershell
+# link.gitBranch is the production branch; look for "main"
+vercel api "/v9/projects/pax-ai-gateway" | ConvertFrom-Json |
+  Select-Object -ExpandProperty link | Select-Object type, org, repo, gitBranch
+```
+
+An end-to-end check is cheaper still: push a commit to `main`, then confirm the newest deployment
+is `production` and not `preview`.
+
+```powershell
+vercel ls pax-ai-gateway --scope pablo-figueroas-projects-015bb2fb
+curl -s https://pax-ai-gateway.vercel.app/health
+```
 
 The hosted app would run **P5 only**. It does not run, deploy, or proxy to P1–P4, so its console
 shows four `unconfigured` services and every `/v1/{rag,research,tasks,code}` call returns the

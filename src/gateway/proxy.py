@@ -1,12 +1,13 @@
 """Prefix routing and bounded upstream forwarding."""
 
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 
 import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
+from gateway.errors import ERROR_CATALOG, error_responses
 from gateway.guardrails import read_guarded_body
 from gateway.ratelimit import enforce_rate_limit
 from gateway.settings import Settings
@@ -28,6 +29,31 @@ ROUTES: Final[dict[str, UpstreamRoute]] = {
 }
 FORWARDED_REQUEST_HEADERS: Final[tuple[str, ...]] = ("accept", "content-type")
 FORWARDED_RESPONSE_HEADERS: Final[tuple[str, ...]] = ("content-type",)
+PROXY_METHODS: Final[list[str]] = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+PROXY_DESCRIPTION: Final[str] = """
+Forward one request to the upstream that owns this prefix.
+
+| Prefix | Environment variable | Upstream path |
+|---|---|---|
+| `rag` | `PRODUCTION_RAG_URL` | `/v1` |
+| `research` | `AGENTIC_RAG_URL` | `/v1/research` |
+| `tasks` | `MAO_URL` | `/v1/tasks` |
+| `code` | `REPOMIND_URL` | `/v1/code` |
+
+On the public deployment all four variables are empty, so every call here answers with the
+typed `503 upstream_unconfigured`. That is the free path working, not an outage. The gateway
+never forwards its own `X-API-Key`; it forwards or mints `X-Request-ID`.
+"""
+PROXY_RESPONSES: Final[dict[int | str, Any]] = {
+    200: {
+        "description": (
+            "The upstream answered. Status code, body, and content type are the upstream's; "
+            "the gateway adds X-Request-ID."
+        ),
+        "content": {"application/json": {}},
+    },
+    **error_responses(401, 404, 413, 415, 429, 502, 503),
+}
 
 router = APIRouter(tags=["gateway"], dependencies=[Depends(enforce_rate_limit)])
 
@@ -56,30 +82,28 @@ def upstream_url(settings: Settings, service: str, path: str) -> str | None:
     return f"{base_url}{route.upstream_prefix}{suffix}"
 
 
-@router.api_route("/v1/{service}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
-@router.api_route(
-    "/v1/{service}/{path:path}",
-    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-)
 async def proxy_request(request: Request, service: str, path: str = "") -> Response:
     """Forward one request while keeping gateway credentials at the edge."""
 
     request_id = str(request.state.request_id)
     settings: Settings = request.app.state.settings
+    if service in ROUTES:
+        request.state.upstream = service
     body = await read_guarded_body(request, settings)
     target_url = upstream_url(settings, service, path)
     if target_url is None:
         return error_response(
             status_code=404,
             error=f"Unknown gateway service prefix: {service}",
-            error_type="route_not_found",
+            error_type=ERROR_CATALOG[404].error_type,
             request_id=request_id,
         )
     if target_url == "":
+        request.state.upstream_outcome = "unconfigured"
         return error_response(
             status_code=503,
             error=f"The {service} upstream is not configured.",
-            error_type="upstream_unconfigured",
+            error_type=ERROR_CATALOG[503].error_type,
             request_id=request_id,
         )
 
@@ -97,13 +121,17 @@ async def proxy_request(request: Request, service: str, path: str = "") -> Respo
                 headers=headers,
             )
     except httpx.HTTPError:
+        request.state.upstream_outcome = "down"
         return error_response(
             status_code=502,
             error=f"The {service} upstream could not be reached.",
-            error_type="upstream_down",
+            error_type=ERROR_CATALOG[502].error_type,
             request_id=request_id,
         )
 
+    # "ok" means the upstream answered, not that it liked the request: a 4xx it produced itself
+    # is still evidence the hop worked, which is what this counter is for.
+    request.state.upstream_outcome = "ok"
     response_headers = {
         name: upstream.headers[name]
         for name in FORWARDED_RESPONSE_HEADERS
@@ -114,3 +142,20 @@ async def proxy_request(request: Request, service: str, path: str = "") -> Respo
         status_code=upstream.status_code,
         headers=response_headers,
     )
+
+
+# One route per method, not one multi-method route. FastAPI derives an operation id per
+# *route*, so a single route answering six methods publishes the same operationId six times
+# and any generated client collides on it. Registering them separately also lets the
+# operation ids be spelled out here instead of guessed from set iteration order.
+for _method in PROXY_METHODS:
+    for _path, _suffix in (("/v1/{service}", "service"), ("/v1/{service}/{path:path}", "path")):
+        router.add_api_route(
+            _path,
+            proxy_request,
+            methods=[_method],
+            operation_id=f"proxy_{_suffix}_{_method.lower()}",
+            summary=f"Proxy a {_method} request to one portfolio upstream",
+            description=PROXY_DESCRIPTION,
+            responses=PROXY_RESPONSES,
+        )
