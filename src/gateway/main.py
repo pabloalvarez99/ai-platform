@@ -18,6 +18,7 @@ from gateway.journal import RequestJournal
 from gateway.journal import router as journal_router
 from gateway.metrics import MetricsRegistry, MetricsSnapshot
 from gateway.proxy import router as proxy_router
+from gateway.quota_policy import load_quota_policy
 from gateway.ratelimit import RateLimiter, build_rate_limiter
 from gateway.settings import Settings, get_settings
 from gateway.status import PACKAGE_ROOT
@@ -84,8 +85,14 @@ def create_app(
     )
     resolved = settings or get_settings()
     application.state.settings = resolved
+    # Default path is config/quota_policy.json (30/min). Blank path → GATEWAY_RATE_LIMIT alone.
+    policy = load_quota_policy(resolved.gateway_quota_policy_path)
+    application.state.quota_policy = policy
     application.state.rate_limiter = build_rate_limiter(
-        resolved.gateway_rate_limit, resolved.gateway_redis_url, clock=clock
+        resolved.gateway_rate_limit,
+        resolved.gateway_redis_url,
+        clock=clock,
+        policy=policy,
     )
     application.state.metrics = MetricsRegistry()
     application.state.tracer = build_tracer(resolved.gateway_otel, "gateway", __version__)

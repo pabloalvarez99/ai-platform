@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "window_seconds": 60,
+  "default_limit": 30,
+  "keys": {
+    "dev-local": 30
+  },
+  "notes": "Default matches GATEWAY_RATE_LIMIT 30/min. Map keys are presented API key strings, not journal key_id digests."
+}

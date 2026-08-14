@@ -241,13 +241,108 @@ def test_sibling_timeout_is_typed_502() -> None:
     assert response.json()["request_id"] == response.headers["X-Request-ID"]
 
 
+@respx.mock
+def test_research_compare_prefix_returns_recorded_p2_compare_shape() -> None:
+    fixture = load_fixture("p2_research_compare.json")
+    route = respx.post("http://p2.local/v1/research/compare").mock(
+        return_value=httpx.Response(200, json=fixture)
+    )
+
+    response = client_for(agentic_rag_url="http://p2.local").post(
+        "/v1/research/compare",
+        headers={**JSON_AUTH, "X-Request-ID": "compare-req-1"},
+        json={"left": {"status": "done"}, "right": {"status": "refused"}},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"] == "compare-req-1"
+    body = response.json()
+    assert body["compare_mode"] == "payload"
+    assert body["identical"] is False
+    assert isinstance(body["field_diffs"], list) and body["field_diffs"]
+    assert route.called
+    assert "X-API-Key" not in route.calls.last.request.headers
+
+
+@respx.mock
+def test_tasks_replay_prefix_returns_recorded_p3_replay_shape() -> None:
+    fixture = load_fixture("p3_tasks_replay.json")
+    route = respx.post("http://p3.local/v1/tasks/replay").mock(
+        return_value=httpx.Response(200, json=fixture)
+    )
+
+    response = client_for(mao_url="http://p3.local").post(
+        "/v1/tasks/replay",
+        headers={**JSON_AUTH, "X-Request-ID": "replay-req-1"},
+        json={"trace": fixture["trace"], "seed": 1},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"] == "replay-req-1"
+    body = response.json()
+    assert body["trace_schema"] == 1
+    assert body["replay"] is True
+    assert body["source"] == "file"
+    assert body["status"] == "done"
+    assert isinstance(body["trace"], list) and body["trace"]
+    assert route.called
+
+
+@respx.mock
+def test_code_refs_prefix_returns_recorded_p4_refs_shape() -> None:
+    fixture = load_fixture("p4_code_refs_mini_js.json")
+    route = respx.get(
+        "http://p4.local/v1/code/refs",
+        params={"repo_id": "mini_js", "symbol": "foo"},
+    ).mock(return_value=httpx.Response(200, json=fixture))
+
+    response = client_for(repomind_url="http://p4.local").get(
+        "/v1/code/refs?repo_id=mini_js&symbol=foo",
+        headers={**AUTH, "X-Request-ID": "refs-req-1"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"] == "refs-req-1"
+    body = response.json()
+    assert body["repo_id"] == "mini_js"
+    assert body["symbol"] == "foo"
+    assert any(ref["kind"] == "definition" and ref["path"] == "src/foo.js" for ref in body["refs"])
+    assert route.called
+
+
+@respx.mock
+def test_code_history_prefix_returns_recorded_p4_history_shape() -> None:
+    fixture = load_fixture("p4_code_history_mini_js.json")
+    route = respx.get(
+        "http://p4.local/v1/code/history",
+        params={"repo_id": "mini_js", "path": "src/foo.js"},
+    ).mock(return_value=httpx.Response(200, json=fixture))
+
+    response = client_for(repomind_url="http://p4.local").get(
+        "/v1/code/history?repo_id=mini_js&path=src/foo.js",
+        headers={**AUTH, "X-Request-ID": "history-req-1"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"] == "history-req-1"
+    body = response.json()
+    assert body["git"] is False
+    assert body["source"] == "content_addressed_index"
+    assert len(body["snapshots"]) >= 2
+    assert route.called
+
+
 def test_committed_fixtures_cover_each_proxyable_sibling() -> None:
     expected = {
         "p2_research_done.json",
         "p2_research_refused.json",
+        "p2_research_compare.json",
         "p3_tasks_done.json",
+        "p3_tasks_replay.json",
         "p4_code_ask_mini_js.json",
         "p4_code_symbols_mini_js.json",
+        "p4_code_refs_mini_js.json",
+        "p4_code_history_mini_js.json",
         "upstream_500_detail.json",
     }
     present = {path.name for path in FIXTURES.glob("*.json")}

@@ -1,0 +1,8 @@
+# status-200
+# captured: 2026-08-14T16:37:24-04:00
+# GET https://pax-ai-gateway.vercel.app/v1/platform/status
+# expect_status: 200
+# actual_status: 200
+# X-Request-ID: 4149127e-bf41-4fcf-ab44-3e9bcad22387
+
+{"version":"0.3.0","services":{"rag":"unconfigured","research":"unconfigured","mao":"unconfigured","repomind":"unconfigured","gateway":"up"}}

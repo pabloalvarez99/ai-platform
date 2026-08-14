@@ -20,7 +20,10 @@ class FakeClock:
 
 def test_third_request_is_typed_429_with_retry_after() -> None:
     clock = FakeClock()
-    app = create_app(Settings(gateway_rate_limit="2/min"), clock=clock)
+    app = create_app(
+        Settings(gateway_rate_limit="2/min", gateway_quota_policy_path=""),
+        clock=clock,
+    )
     client = TestClient(app)
     headers = {"X-API-Key": "dev-local"}
 

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "host": "https://pax-ai-gateway.vercel.app",
+  "region_note": "Caller network + Vercel serverless region for pax-ai-gateway; not multi-region capacity planning.",
+  "honesty_label": "single isolate",
+  "disclaimer": "Load against public free-path health and unauthenticated status only. Numbers describe one serverless edge under this run, not production capacity, not a global rate-limit proof, and not sibling upstream throughput.",
+  "n_per_target": 120,
+  "total_requests": 240,
+  "p50_ms": 319.855,
+  "p95_ms": 369.91,
+  "targets": [
+    {
+      "name": "health",
+      "url": "https://pax-ai-gateway.vercel.app/health",
+      "expect_status": 200,
+      "n": 120,
+      "ok": 120,
+      "error_rate": 0.0,
+      "p50_ms": 320.761,
+      "p95_ms": 370.606,
+      "mean_ms": 337.361,
+      "max_ms": 1021.145
+    },
+    {
+      "name": "status_unauthorized",
+      "url": "https://pax-ai-gateway.vercel.app/v1/platform/status",
+      "expect_status": 401,
+      "n": 120,
+      "ok": 120,
+      "error_rate": 0.0,
+      "p50_ms": 318.695,
+      "p95_ms": 367.335,
+      "mean_ms": 338.998,
+      "max_ms": 2142.998
+    }
+  ],
+  "samples_truncated": false
+}

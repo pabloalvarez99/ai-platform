@@ -1,0 +1,8 @@
+# journal-200
+# captured: 2026-08-14T16:37:24-04:00
+# GET https://pax-ai-gateway.vercel.app/v1/platform/journal?limit=3
+# expect_status: 200
+# actual_status: 200
+# X-Request-ID: 891778b1-daae-430f-8507-4957a9fb900f
+
+{"version":"0.3.0","capacity":200,"recorded_total":20,"dropped_total":0,"returned":3,"entries":[{"request_id":"48f48d64-3795-4daa-8c22-13e63487994d","method":"GET","path":"/v1/platform/journal","status":401,"key_id":"anonymous","upstream":null,"latency_ms":0.579,"ts_offset":1183.628},{"request_id":"4149127e-bf41-4fcf-ab44-3e9bcad22387","method":"GET","path":"/v1/platform/status","status":200,"key_id":"k_1e25353a2560","upstream":null,"latency_ms":1.228,"ts_offset":1183.3},{"request_id":"ab913c79-30c1-45e6-8fdc-b4bcef434d1d","method":"GET","path":"/v1/platform/status","status":401,"key_id":"anonymous","upstream":null,"latency_ms":0.441,"ts_offset":1182.691}]}

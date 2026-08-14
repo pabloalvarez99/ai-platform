@@ -42,7 +42,7 @@ def test_metrics_counts_requests_by_status_class() -> None:
 
 
 def test_metrics_counts_auth_denied_and_rate_limited_separately() -> None:
-    client = client_for(gateway_rate_limit="1/min")
+    client = client_for(gateway_rate_limit="1/min", gateway_quota_policy_path="")
 
     client.get("/v1/platform/status")
     client.get("/v1/platform/status", headers=AUTH)

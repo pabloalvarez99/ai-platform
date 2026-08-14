@@ -1,0 +1,8 @@
+# status-401
+# captured: 2026-08-14T16:37:24-04:00
+# GET https://pax-ai-gateway.vercel.app/v1/platform/status
+# expect_status: 401
+# actual_status: 401
+# X-Request-ID: ab913c79-30c1-45e6-8fdc-b4bcef434d1d
+
+{"error":"A valid X-API-Key header is required.","error_type":"unauthorized","request_id":"ab913c79-30c1-45e6-8fdc-b4bcef434d1d"}

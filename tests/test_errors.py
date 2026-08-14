@@ -62,7 +62,12 @@ def test_non_json_write_is_the_catalogued_415() -> None:
 
 
 def test_exhausted_window_is_the_catalogued_429_with_retry_after() -> None:
-    client = TestClient(create_app(Settings(gateway_rate_limit="1/min"), clock=lambda: 500.0))
+    client = TestClient(
+        create_app(
+            Settings(gateway_rate_limit="1/min", gateway_quota_policy_path=""),
+            clock=lambda: 500.0,
+        )
+    )
     assert client.get("/v1/platform/status", headers=AUTH).status_code == 200
 
     response = client.get("/v1/platform/status", headers=AUTH)

@@ -1,0 +1,20 @@
+{
+  "repo_id": "mini_js",
+  "symbol": "foo",
+  "refs": [
+    {
+      "path": "src/foo.js",
+      "start_line": 6,
+      "end_line": 8,
+      "kind": "definition",
+      "qualname": "foo"
+    },
+    {
+      "path": "src/main.js",
+      "start_line": 12,
+      "end_line": 12,
+      "kind": "reference",
+      "qualname": "foo"
+    }
+  ]
+}
