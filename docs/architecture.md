@@ -1,0 +1,62 @@
+# Architecture
+
+AI Platform is a policy edge, not a monolith. It forwards protocol-compatible HTTP requests to
+independently deployable systems and remains useful when none are running.
+
+```mermaid
+flowchart LR
+    C[Client] -->|X-API-Key| G[Gateway :8080]
+    G --> A[Auth]
+    A --> L[Per-key fixed window]
+    L --> R[Prefix rewrite]
+    R -->|optional HTTP| P1[P1 production-rag]
+    R -->|optional HTTP| P2[P2 research agent]
+    R -->|optional HTTP| P3[P3 orchestration]
+    R -->|optional HTTP| P4[P4 RepoMind]
+    G --> S[Status aggregator]
+    S -. short /health probe .-> P1
+    S -. short /health probe .-> P2
+    S -. short /health probe .-> P3
+    S -. short /health probe .-> P4
+    S --> U[Read-only console]
+```
+
+## Request path
+
+```text
+request
+  → assign/propagate X-Request-ID
+  → redact metadata before logging
+  → authenticate X-API-Key
+  → consume per-key rate-limit slot
+  → enforce body size and JSON writes
+  → resolve prefix and configured URL
+  → forward without gateway credentials
+  → return upstream response or typed edge error
+```
+
+The gateway rewrites by contract rather than blindly stripping the first path segment. For
+example, `/v1/rag/query` becomes P1 `/v1/query`, while `/v1/code/ask` remains P4
+`/v1/code/ask`. This keeps client routing stable while respecting the four existing APIs.
+
+## Failure design
+
+| Boundary | HTTP | `error_type` | Behavior |
+|---|---:|---|---|
+| missing/wrong key | 401 | `unauthorized` | no upstream call |
+| rate exceeded | 429 | `rate_limited` | includes `Retry-After` |
+| oversized body | 413 | `payload_too_large` | no upstream call |
+| non-JSON write | 415 | `unsupported_media_type` | no upstream call |
+| URL empty | 503 | `upstream_unconfigured` | immediate, expected free path |
+| connection/timeout | 502 | `upstream_down` | bounded by configured timeout |
+
+Expected failures use the shared envelope
+`{error, error_type, request_id}`. The status surface intentionally collapses upstream detail to
+`up`, `down`, or `unconfigured`; it does not expose response bodies or credentials.
+
+## Scaling boundary
+
+The local fixed-window limiter is honest portfolio infrastructure: thread-safe within one Python
+process, deterministic in tests, and free. It is not a distributed quota system. Multiple gateway
+replicas would require a shared atomic store and a deployment-specific trust boundary; those are
+PLANNED, not simulated here.

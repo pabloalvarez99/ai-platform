@@ -1,15 +1,17 @@
 # AI Platform Gateway
 
+[![CI](https://github.com/pabloalvarez99/ai-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/pabloalvarez99/ai-platform/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
+
 > Production-shaped AI systems: free-path demos, real architecture, measurable behavior,
 > honest scope.
 
-The operations layer of a five-project AI engineering series. It exposes one health endpoint
-today; authentication, bounded proxying, rate limits, aggregated status, and guardrails are the
-next local milestones.
+AI Platform is the operations edge for a five-project AI engineering portfolio. One FastAPI
+gateway adds API-key authentication, per-key rate limits, request IDs, bounded prefix proxying,
+guardrails, and a status console without bundling or requiring any upstream service.
 
-Series: [AI Engineering Portfolio](https://github.com/pabloalvarez99?tab=repositories)
-
-## Try free
+## Try free — gateway only
 
 ```powershell
 py -3.12 -m venv .venv
@@ -17,21 +19,101 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python -m uvicorn gateway.main:app --port 8080
 ```
 
-Open `http://127.0.0.1:8080/health`. No upstreams, provider keys, or paid APIs are required.
+```powershell
+Invoke-RestMethod http://127.0.0.1:8080/health
+Invoke-RestMethod http://127.0.0.1:8080/v1/platform/status `
+  -Headers @{"X-API-Key"="dev-local"}
+```
+
+Open `http://127.0.0.1:8080/` for the read-only service console. The default upstream URLs are
+empty, so the four services appear as `unconfigured`; this is the expected $0 free path.
+
+`dev-local` is a public local fixture—not a credential. Replace `GATEWAY_API_KEYS` through a
+secret store in any non-demo deployment.
 
 ## Delivery status
 
 | Milestone | Status | Evidence |
 |---|---|---|
-| M0 · gateway health + CI | LIVE | `/health` and offline tests |
-| M1 · prefix proxy | PLANNED | — |
-| M2 · API-key auth | PLANNED | — |
-| M3 · in-memory rate limit | PLANNED | — |
-| M4 · status API + console | PLANNED | — |
-| M5 · body/redaction guardrails | PLANNED | — |
+| M0 · gateway health + CI | LIVE | open `/health`; offline CI |
+| M1 · four prefix proxies | LIVE | rewrite, 502/503, and request-ID tests |
+| M2 · API-key auth | LIVE | typed 401 tests; `/health` remains open |
+| M3 · in-memory rate limit | LIVE | per-key fixed window, typed 429 + `Retry-After` |
+| M4 · status API + console | LIVE | mocked `up/down/unconfigured` probes and accessible HTML |
+| M5 · request guardrails | LIVE | 413, 415, credential/prompt redaction tests |
+| M6 · architecture + runbook | LIVE | [architecture](docs/architecture.md) and [SHIP](docs/SHIP.md) |
+| M7 · v0.1.0 release | PLANNED | publish only after the exact `main` SHA is green |
 
-The documented `X-API-Key: dev-local` value is a local test fixture, not a credential.
+LIVE means the gateway behavior is implemented and tested. It does **not** mean this repository
+runs P1–P4, carries production traffic, or proves that combining the systems improves answer
+quality.
 
-## License
+## Routes and rewrite contract
 
-[MIT](LICENSE)
+All `/v1/*` routes, including status, require `X-API-Key`. `/` and `/health` are open.
+
+| Gateway route | Environment variable | Upstream rewrite |
+|---|---|---|
+| `/v1/rag/query` | `PRODUCTION_RAG_URL` | `/v1/query` |
+| `/v1/research` | `AGENTIC_RAG_URL` | `/v1/research` |
+| `/v1/tasks` | `MAO_URL` | `/v1/tasks` |
+| `/v1/code/ask` | `REPOMIND_URL` | `/v1/code/ask` |
+| `/v1/platform/status` | all four, optional | probes each configured `/health` |
+
+The gateway preserves query parameters and JSON bodies, strips its own `X-API-Key`, and forwards
+`X-Request-ID` (or creates one). Unset upstreams fail immediately with typed 503; configured but
+unreachable upstreams return typed 502.
+
+```json
+{"error":"The rag upstream is not configured.","error_type":"upstream_unconfigured","request_id":"…"}
+```
+
+## Connect local portfolio services
+
+Set only the services you are actually running:
+
+```powershell
+$env:PRODUCTION_RAG_URL="http://127.0.0.1:8000"
+$env:AGENTIC_RAG_URL="http://127.0.0.1:8010"
+$env:MAO_URL="http://127.0.0.1:8030"
+$env:REPOMIND_URL="http://127.0.0.1:8020"
+$env:GATEWAY_API_KEYS="dev-local"
+```
+
+The upstream repositories remain independent and optional:
+[P1 production-rag](https://github.com/pabloalvarez99/production-rag),
+[P2 agentic-rag-research](https://github.com/pabloalvarez99/agentic-rag-research),
+[P3 multi-agent-orchestration](https://github.com/pabloalvarez99/multi-agent-orchestration), and
+[P4 repomind](https://github.com/pabloalvarez99/repomind).
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GATEWAY_API_KEYS` | `dev-local` | comma-separated key allowlist |
+| `GATEWAY_RATE_LIMIT` | `30/min` | fixed-window limit per API key |
+| `GATEWAY_MAX_BODY_BYTES` | `1048576` | maximum proxied request body |
+| `GATEWAY_UPSTREAM_TIMEOUT_SECONDS` | `1.0` | proxy and health-probe timeout |
+| four `*_URL` variables | empty | opt in to each upstream |
+
+The limiter is intentionally process-local: it is deterministic and dependency-free for the
+portfolio path, but counters are not shared across replicas. A distributed store remains PLANNED.
+
+## Architecture and verification
+
+See [architecture](docs/architecture.md), [ADR-0001](docs/adr/0001-demo-key.md), and the
+[compose runbook](docs/SHIP.md).
+
+```powershell
+.\.venv\Scripts\python -m ruff check .
+.\.venv\Scripts\python -m mypy src/gateway
+.\.venv\Scripts\python -m pytest -q
+```
+
+Tests mock all network calls. P1–P4 and provider keys are never required by pytest or CI.
+
+## Series and license
+
+This is P5—“operate as a platform”—in the
+[AI Engineering Portfolio](https://github.com/pabloalvarez99?tab=repositories).
+Licensed under [MIT](LICENSE).

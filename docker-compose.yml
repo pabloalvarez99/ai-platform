@@ -1,0 +1,56 @@
+services:
+  gateway:
+    build:
+      context: .
+    ports:
+      - "8080:8080"
+    environment:
+      PRODUCTION_RAG_URL: ${PRODUCTION_RAG_URL:-}
+      AGENTIC_RAG_URL: ${AGENTIC_RAG_URL:-}
+      MAO_URL: ${MAO_URL:-}
+      REPOMIND_URL: ${REPOMIND_URL:-}
+      GATEWAY_API_KEYS: ${GATEWAY_API_KEYS:-dev-local}
+      GATEWAY_RATE_LIMIT: ${GATEWAY_RATE_LIMIT:-30/min}
+      GATEWAY_MAX_BODY_BYTES: ${GATEWAY_MAX_BODY_BYTES:-1048576}
+      GATEWAY_UPSTREAM_TIMEOUT_SECONDS: ${GATEWAY_UPSTREAM_TIMEOUT_SECONDS:-1.0}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # The portfolio profile describes sibling build contexts; it never copies their source.
+  # Each sibling remains independently owned and must support its own Docker build.
+  rag:
+    profiles: ["portfolio"]
+    build:
+      context: ${PRODUCTION_RAG_CONTEXT:-../production-rag}
+    expose: ["8000"]
+    depends_on: [qdrant]
+
+  research:
+    profiles: ["portfolio"]
+    build:
+      context: ${AGENTIC_RAG_CONTEXT:-../agentic-rag-research}
+    expose: ["8000"]
+
+  mao:
+    profiles: ["portfolio"]
+    build:
+      context: ${MAO_CONTEXT:-../multi-agent-orchestration}
+    expose: ["8000"]
+
+  repomind:
+    profiles: ["portfolio"]
+    build:
+      context: ${REPOMIND_CONTEXT:-../repomind}
+    expose: ["8020"]
+
+  qdrant:
+    profiles: ["portfolio"]
+    image: qdrant/qdrant:v1.15.4
+    volumes:
+      - qdrant-data:/qdrant/storage
+
+volumes:
+  qdrant-data:
