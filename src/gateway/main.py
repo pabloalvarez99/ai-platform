@@ -1,11 +1,17 @@
 """FastAPI entry point for the AI Platform gateway."""
 
-from fastapi import FastAPI
+from collections.abc import Awaitable, Callable
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
+from starlette.responses import Response
 
 from gateway import __version__
+from gateway.proxy import router as proxy_router
+from gateway.settings import Settings, get_settings
 
 
-def create_app() -> FastAPI:
+def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the gateway application."""
 
     application = FastAPI(
@@ -13,11 +19,23 @@ def create_app() -> FastAPI:
         version=__version__,
         description="Free-path operations edge for the five-project AI portfolio.",
     )
+    application.state.settings = settings or get_settings()
+
+    @application.middleware("http")
+    async def attach_request_id(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        request_id = request.headers.get("x-request-id") or str(uuid4())
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        return response
 
     @application.get("/health", tags=["operations"])
     async def health() -> dict[str, str]:
         return {"status": "ok", "service": "gateway"}
 
+    application.include_router(proxy_router)
     return application
 
 
