@@ -15,6 +15,20 @@ All notable changes to this project are documented in this file. The format foll
   `RUN_PORTFOLIO_E2E=1` and the four upstream URLs are set, with `scripts/e2e_local.ps1` and
   `scripts/e2e_local.sh` documenting the human-run setup. Default pytest and CI are unchanged:
   gateway-only, mocked, no upstream required.
+- Open `GET /metrics` reporting process uptime, total HTTP requests, requests per status class,
+  and separate unauthorized (401) and rate-limited (429) counters, in memory and per process.
+- `fly.toml` for a gateway-only public deployment: existing Dockerfile, forced HTTPS,
+  `/health` check, one 256 MB shared machine that auto-stops, empty upstreams. Not deployed —
+  `fly apps create` is blocked on Fly billing, so the hosted milestone stays PLANNED and no URL
+  is published.
+
+### Changed
+
+- `[docs]` pins `playwright==1.62.0` exactly, and the capture script and README now state that
+  byte-stability of the committed PNGs holds only for that pin and its Chromium build.
+- The opt-in E2E port probe keeps its loopback socket bound until the 502 assertion finishes, so
+  another process cannot claim the port mid-test, and the per-prefix routing assertion now also
+  rejects 413, 415, and 429 as "the gateway answered, the upstream never saw it".
 
 ## [0.1.0] - 2026-08-14
 
