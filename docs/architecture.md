@@ -54,6 +54,15 @@ Expected failures use the shared envelope
 `{error, error_type, request_id}`. The status surface intentionally collapses upstream detail to
 `up`, `down`, or `unconfigured`; it does not expose response bodies or credentials.
 
+## Observability boundary
+
+`/metrics` is an open JSON endpoint backed by `gateway.metrics.MetricsRegistry`: one lock, four
+counters, incremented in the same middleware that assigns the request id, so every response —
+including the ones produced by the `GatewayError` handler — is counted exactly once. It is
+deliberately not Prometheus, not persistent, and not per-key: a single free-tier process cannot
+honestly offer a scrape target that survives a restart, and per-key series would leak which keys
+exist. Aggregate counts are the largest claim this deployment can support.
+
 ## Scaling boundary
 
 The local fixed-window limiter is honest portfolio infrastructure: thread-safe within one Python

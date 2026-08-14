@@ -14,6 +14,7 @@ exactly why it is opt-in — the gateway repository does not own, deploy, or ope
 import os
 import socket
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 import httpx
 import pytest
@@ -31,6 +32,8 @@ UPSTREAM_ENVIRONMENT_VARIABLES = (
 GATEWAY_URL = os.environ.get("GATEWAY_URL", "http://127.0.0.1:8080").rstrip("/")
 API_KEY = os.environ.get("GATEWAY_API_KEYS", "dev-local").split(",")[0].strip()
 E2E_TIMEOUT_SECONDS = float(os.environ.get("PORTFOLIO_E2E_TIMEOUT_SECONDS", "30"))
+# Statuses the gateway returns on its own, without ever contacting an upstream.
+GATEWAY_ORIGINATED_STATUSES = frozenset({401, 404, 413, 415, 429, 502, 503})
 
 # One tiny free-path payload per prefix, taken from each upstream's own README example.
 PREFIX_PAYLOADS: dict[str, dict[str, object]] = {
@@ -62,12 +65,18 @@ def client() -> Iterator[httpx.Client]:
         yield http_client
 
 
-def _closed_local_port() -> int:
-    """Bind and release a loopback port so the next connection is refused, not hung."""
+@contextmanager
+def _closed_local_port() -> Iterator[int]:
+    """Hold a bound-but-not-listening loopback port so connections are refused, not hung.
+
+    The socket stays bound for the whole ``with`` block on purpose. Releasing it before the
+    assertion would let any other process on the machine grab the same ephemeral port and answer
+    the gateway's probe, which would turn the expected 502 into a flaky pass or failure.
+    """
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
+        yield int(probe.getsockname()[1])
 
 
 def test_gateway_health_is_open(client: httpx.Client) -> None:
@@ -110,29 +119,35 @@ def test_each_prefix_reaches_its_upstream(client: httpx.Client, route: str) -> N
     The assertion is deliberately about routing, not answer quality: a rejected schema still
     proves the request crossed the gateway and was handled by the upstream. This repository
     does not claim to verify P1-P4 output.
+
+    Every rejected status is one the gateway itself can produce before forwarding — 401
+    (auth), 404 (unknown prefix), 413 (body too large), 415 (unsupported media type), 429
+    (rate limit), 502/503 (upstream dead or unset). Seeing any of them means the request never
+    reached the upstream, so it proves nothing about the rewrite.
     """
 
     response = client.post(route, json=PREFIX_PAYLOADS[route], headers={"X-API-Key": API_KEY})
 
-    assert response.status_code not in {401, 404, 502, 503}, response.text
+    assert response.status_code not in GATEWAY_ORIGINATED_STATUSES, response.text
     assert response.headers["X-Request-ID"]
 
 
 def test_closed_upstream_port_returns_a_typed_502() -> None:
     """A configured but dead upstream degrades into the documented error envelope."""
 
-    settings = Settings(
-        production_rag_url=f"http://127.0.0.1:{_closed_local_port()}",
-        gateway_api_keys=API_KEY,
-    )
-    with TestClient(create_app(settings)) as local_client:
-        response = local_client.post(
-            "/v1/rag/query",
-            json=PREFIX_PAYLOADS["/v1/rag/query"],
-            headers={"X-API-Key": API_KEY},
+    with _closed_local_port() as port:
+        settings = Settings(
+            production_rag_url=f"http://127.0.0.1:{port}",
+            gateway_api_keys=API_KEY,
         )
+        with TestClient(create_app(settings)) as local_client:
+            response = local_client.post(
+                "/v1/rag/query",
+                json=PREFIX_PAYLOADS["/v1/rag/query"],
+                headers={"X-API-Key": API_KEY},
+            )
 
-    assert response.status_code == 502
-    body = response.json()
-    assert body["error_type"] == "upstream_down"
-    assert body["request_id"]
+        assert response.status_code == 502
+        body = response.json()
+        assert body["error_type"] == "upstream_down"
+        assert body["request_id"]

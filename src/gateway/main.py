@@ -12,6 +12,7 @@ from starlette.responses import Response
 from gateway import __version__
 from gateway.errors import GatewayError
 from gateway.guardrails import redact_request_metadata
+from gateway.metrics import MetricsRegistry
 from gateway.proxy import router as proxy_router
 from gateway.ratelimit import FixedWindowRateLimiter
 from gateway.settings import Settings, get_settings
@@ -38,6 +39,7 @@ def create_app(
         if clock is None
         else FixedWindowRateLimiter.from_spec(rate_spec, clock=clock)
     )
+    application.state.metrics = MetricsRegistry()
 
     @application.exception_handler(GatewayError)
     async def handle_gateway_error(request: Request, exc: GatewayError) -> JSONResponse:
@@ -63,11 +65,25 @@ def create_app(
         )
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
+        request.app.state.metrics.record(response.status_code)
         return response
 
     @application.get("/health", tags=["operations"])
     async def health() -> dict[str, str]:
         return {"status": "ok", "service": "gateway"}
+
+    @application.get("/metrics", tags=["operations"])
+    async def metrics(request: Request) -> dict[str, object]:
+        """Report this process's counters.
+
+        Open, like ``/health``: the numbers are aggregate counts for one ephemeral demo
+        process, they name no key and no upstream, and a monitor that needed a key would be
+        one more secret to hand out. Counters are in-memory and reset with the process, and
+        the request being served is counted after this snapshot is taken.
+        """
+
+        registry: MetricsRegistry = request.app.state.metrics
+        return {"version": __version__, "service": "gateway", **registry.snapshot()}
 
     application.mount("/static", StaticFiles(directory=PACKAGE_ROOT / "static"), name="static")
     application.include_router(status_router)

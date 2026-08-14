@@ -1,0 +1,37 @@
+# Gateway-only public deployment. This runs P5 and nothing else: P1-P4 are not deployed here,
+# so every upstream stays empty and the console shows four `unconfigured` services on purpose.
+app = "pax-ai-gateway"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # `dev-local` is a public demo fixture, not a credential, so it belongs in plain config.
+  # A real deployment would set GATEWAY_API_KEYS with `fly secrets set` instead.
+  GATEWAY_API_KEYS = "dev-local"
+  GATEWAY_RATE_LIMIT = "30/min"
+  # The four upstreams are intentionally empty: typed 503 beats a fake URL.
+  PRODUCTION_RAG_URL = ""
+  AGENTIC_RAG_URL = ""
+  MAO_URL = ""
+  REPOMIND_URL = ""
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+  cpus = 1
