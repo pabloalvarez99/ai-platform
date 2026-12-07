@@ -19,16 +19,20 @@ AI Platform is the operations edge for a five-project AI engineering portfolio. 
 gateway adds API-key authentication, per-key rate limits, request IDs, bounded prefix proxying,
 guardrails, and a status console without bundling or requiring any upstream service.
 
-## Try the hosted gateway — one block, no install
+## Try the gateway
+
+> **The hosted gateway is offline since November 2026.** The Vercel project behind
+> `pax-ai-gateway.vercel.app` is paused. Start the gateway locally (next section) and run the
+> same block against `http://127.0.0.1:8080`; the responses are the ones described here.
 
 ```bash
-curl -s https://pax-ai-gateway.vercel.app/health
-curl -s https://pax-ai-gateway.vercel.app/metrics
-curl -s https://pax-ai-gateway.vercel.app/v1/platform/status          # 401, no key
-curl -s -H "X-API-Key: dev-local" https://pax-ai-gateway.vercel.app/v1/platform/status
-curl -s -H "X-API-Key: dev-local" "https://pax-ai-gateway.vercel.app/v1/platform/journal?limit=5"
-curl -s -H "X-API-Key: dev-local" https://pax-ai-gateway.vercel.app/v1/rag/query   # 503, unconfigured
-curl -s https://pax-ai-gateway.vercel.app/openapi.json
+curl -s http://127.0.0.1:8080/health
+curl -s http://127.0.0.1:8080/metrics
+curl -s http://127.0.0.1:8080/v1/platform/status          # 401, no key
+curl -s -H "X-API-Key: dev-local" http://127.0.0.1:8080/v1/platform/status
+curl -s -H "X-API-Key: dev-local" "http://127.0.0.1:8080/v1/platform/journal?limit=5"
+curl -s -H "X-API-Key: dev-local" http://127.0.0.1:8080/v1/rag/query   # 503, unconfigured
+curl -s http://127.0.0.1:8080/openapi.json
 ```
 
 The status path is `/v1/platform/status` — there is no `/v1/status`. The four upstreams are
@@ -41,8 +45,7 @@ OpenAPI document, and in the deployment's own environment on purpose: the hosted
 to nothing, so the key gates a demo, not access to data. Anything beyond a demo replaces
 `GATEWAY_API_KEYS` from a secret store.
 
-Interactive contract: [`/docs`](https://pax-ai-gateway.vercel.app/docs) ·
-[`/openapi.json`](https://pax-ai-gateway.vercel.app/openapi.json).
+Interactive contract: `/docs` and `/openapi.json` on a local run.
 
 ## Try free — gateway only
 
@@ -99,7 +102,7 @@ secret store in any non-demo deployment.
 | M15 · edge hygiene | LIVE | security headers; Redis timeouts/port; journal fixture-key redaction test; hostname-required URLs |
 | M16 · sibling proxy contracts | LIVE | `respx` + `tests/fixtures/siblings/*`; empty→503; transport→502; request-id pass-through; no Vercel in CI |
 | M17 · preview-only upstream recipe | LIVE | [PREVIEW-UPSTREAMS](docs/PREVIEW-UPSTREAMS.md); production env stays empty ([ADR-0004](docs/adr/0004-production-env-stays-empty.md)) |
-| Hosted free-path gateway | **LIVE** | [pax-ai-gateway.vercel.app](https://pax-ai-gateway.vercel.app) — Vercel, empty upstreams, `X-API-Key: dev-local`. Does **not** run P1–P4. Fly remains **PLANNED**. |
+| Hosted free-path gateway | **OFFLINE** | `pax-ai-gateway.vercel.app` is paused since November 2026. It ran on Vercel with empty upstreams and `X-API-Key: dev-local`, and did **not** run P1–P4. Fly remains **PLANNED**. |
 
 LIVE means the gateway behavior is implemented and tested. It does **not** mean this repository
 runs P1–P4, carries production traffic, or proves that combining the systems improves answer
