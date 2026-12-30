@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from typing import Any, Final
+from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, Depends, Request
@@ -29,6 +30,7 @@ ROUTES: Final[dict[str, UpstreamRoute]] = {
 }
 FORWARDED_REQUEST_HEADERS: Final[tuple[str, ...]] = ("accept", "content-type")
 FORWARDED_RESPONSE_HEADERS: Final[tuple[str, ...]] = ("content-type",)
+PATH_SAFE_CHARACTERS: Final[str] = "/:@!$&'()*+,;="
 PROXY_METHODS: Final[list[str]] = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 PROXY_DESCRIPTION: Final[str] = """
 Forward one request to the upstream that owns this prefix.
@@ -76,6 +78,12 @@ def error_response(
     )
 
 
+def leaves_prefix(path: str) -> bool:
+    """Tell whether a decoded path has dot segments, which resolve outside the prefix."""
+
+    return any(segment in {".", ".."} for segment in path.replace("\\", "/").split("/"))
+
+
 def upstream_url(settings: Settings, service: str, path: str) -> str | None:
     """Resolve a gateway route into its documented upstream URL."""
 
@@ -85,7 +93,9 @@ def upstream_url(settings: Settings, service: str, path: str) -> str | None:
     base_url = str(getattr(settings, route.settings_field)).strip().rstrip("/")
     if not base_url:
         return ""
-    suffix = f"/{path.lstrip('/')}" if path else ""
+    # The framework hands over a decoded path. Encode it again so a "?", "#" or "%" the caller
+    # escaped stays part of the path instead of changing the upstream URL.
+    suffix = f"/{quote(path.lstrip('/'), safe=PATH_SAFE_CHARACTERS)}" if path else ""
     return f"{base_url}{route.upstream_prefix}{suffix}"
 
 
@@ -102,6 +112,13 @@ async def proxy_request(request: Request, service: str, path: str = "") -> Respo
         return error_response(
             status_code=404,
             error=f"Unknown gateway service prefix: {service}",
+            error_type=ERROR_CATALOG[404].error_type,
+            request_id=request_id,
+        )
+    if leaves_prefix(path):
+        return error_response(
+            status_code=404,
+            error="The path must not contain dot segments.",
             error_type=ERROR_CATALOG[404].error_type,
             request_id=request_id,
         )

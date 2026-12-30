@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Fixed
+
+- The proxy no longer forwards paths with dot segments. `/v1/code/%2e%2e/%2e%2e/admin` used to
+  reach `/admin` on the upstream; it now answers a typed 404 and nothing is sent.
+- Escaped `?`, `#` and `%` in a proxied path stay in the path.
+- An `X-API-Key` with non-ASCII characters answers a typed 401 instead of a 500.
+
 ## [1.0.0] - 2026-08-14
 
 ### Added
