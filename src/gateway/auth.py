@@ -19,6 +19,9 @@ async def require_api_key(request: Request) -> str:
 
     supplied = request.headers.get("x-api-key", "")
     keys = configured_api_keys(request.app.state.settings)
-    if not supplied or not any(hmac.compare_digest(supplied, key) for key in keys):
+    # compare_digest raises TypeError on non-ASCII text, which would turn a bad key into a 500.
+    # Headers arrive decoded as latin-1, so encoding them back gives the bytes the client sent.
+    sent = supplied.encode("latin-1")
+    if not sent or not any(hmac.compare_digest(sent, key.encode()) for key in keys):
         raise unauthorized()
     return supplied
